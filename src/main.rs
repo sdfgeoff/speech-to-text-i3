@@ -271,12 +271,16 @@ fn main() -> anyhow::Result<()> {
                 if Instant::now() >= tick_at {
                     if let Ok(Some(partial)) = runtime.stream_partial(STREAM_WINDOW_MS) {
                         let curr = words(&partial);
-                        let stable = stable_words(&prev_partial_words, &curr, STABLE_HOLDBACK_WORDS);
-                        let new_words = remaining_words(&emitted_stable_words, &stable);
-                        if !new_words.is_empty() {
-                            let chunk = format!("{} ", new_words.join(" "));
-                            let _ = runtime.paste_chunk(&chunk);
-                            emitted_stable_words.extend(new_words);
+                        if !prev_partial_words.is_empty() {
+                            let stable_prev_len =
+                                prev_partial_words.len().saturating_sub(STABLE_HOLDBACK_WORDS);
+                            let stable_prev = &prev_partial_words[..stable_prev_len];
+                            let new_words = remaining_words(&emitted_stable_words, stable_prev);
+                            if !new_words.is_empty() {
+                                let chunk = format!("{} ", new_words.join(" "));
+                                let _ = runtime.paste_chunk(&chunk);
+                                emitted_stable_words.extend(new_words);
+                            }
                         }
                         prev_partial_words = curr;
                         if cli.verbose {
@@ -294,16 +298,6 @@ fn main() -> anyhow::Result<()> {
 
 fn words(text: &str) -> Vec<String> {
     text.split_whitespace().map(|s| s.to_string()).collect()
-}
-
-fn stable_words(prev: &[String], curr: &[String], holdback: usize) -> Vec<String> {
-    let lcp = prev
-        .iter()
-        .zip(curr.iter())
-        .take_while(|(a, b)| a == b)
-        .count();
-    let stable_count = lcp.saturating_sub(holdback);
-    curr.iter().take(stable_count).cloned().collect()
 }
 
 fn remaining_words<'a>(already_emitted: &'a [String], latest: &'a [String]) -> Vec<String> {
