@@ -58,20 +58,13 @@ where
             return Ok(ReleaseOutcome::NoSpeechDetected);
         }
 
-        self.paste.copy_to_clipboards(&transcript)?;
-        let pasted = self.paste.paste_into_focused_window()?;
-
         self.history.push(HistoryEntry {
-            text: transcript,
+            text: transcript.clone(),
             created_unix_ms: now_unix_ms(),
         });
 
         self.state.mark_ready();
-        if pasted {
-            Ok(ReleaseOutcome::Pasted)
-        } else {
-            Ok(ReleaseOutcome::CopiedOnly)
-        }
+        Ok(ReleaseOutcome::Finalized { transcript })
     }
 
     pub fn stream_partial(&mut self, window_ms: u64) -> Result<Option<String>> {
@@ -108,14 +101,25 @@ where
     pub fn history_mut(&mut self) -> &mut HistoryStore {
         &mut self.history
     }
+
+    pub fn copy_full_transcript(&mut self, transcript: &str) -> Result<()> {
+        self.paste.copy_to_clipboards(transcript)
+    }
+
+    pub fn paste_chunk(&mut self, chunk: &str) -> Result<bool> {
+        if chunk.trim().is_empty() {
+            return Ok(false);
+        }
+        self.paste.copy_to_clipboards(chunk)?;
+        self.paste.paste_into_focused_window()
+    }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReleaseOutcome {
     Ignored,
     NoSpeechDetected,
-    Pasted,
-    CopiedOnly,
+    Finalized { transcript: String },
 }
 
 fn now_unix_ms() -> u128 {
@@ -199,7 +203,12 @@ mod tests {
         );
 
         assert!(orch.on_hotkey_pressed().expect("press"));
-        assert_eq!(orch.on_hotkey_released().expect("release"), ReleaseOutcome::Pasted);
+        assert_eq!(
+            orch.on_hotkey_released().expect("release"),
+            ReleaseOutcome::Finalized {
+                transcript: "hello".into()
+            }
+        );
         assert_eq!(orch.history().entries().len(), 1);
     }
 

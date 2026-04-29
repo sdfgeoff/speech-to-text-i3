@@ -12,9 +12,6 @@ pub struct AppConfig {
     pub max_recording_seconds: u64,
     pub paste_order: Vec<String>,
     pub input_device_name: Option<String>,
-    pub streaming_enabled: bool,
-    pub streaming_step_ms: u64,
-    pub streaming_window_ms: u64,
 }
 
 impl Default for AppConfig {
@@ -30,9 +27,6 @@ impl Default for AppConfig {
                 "Shift+Insert".to_string(),
             ],
             input_device_name: None,
-            streaming_enabled: true,
-            streaming_step_ms: 900,
-            streaming_window_ms: 6000,
         }
     }
 }

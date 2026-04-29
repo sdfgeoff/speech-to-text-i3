@@ -17,6 +17,10 @@ use clap::Parser;
 use std::thread;
 use std::time::{Duration, Instant};
 
+const STREAM_STEP_MS: u64 = 900;
+const STREAM_WINDOW_MS: u64 = 6000;
+const STABLE_HOLDBACK_WORDS: usize = 6;
+
 #[derive(Debug, Parser)]
 #[command(name = "speech-to-text")]
 #[command(about = "Local tray speech-to-text daemon")]
@@ -80,8 +84,10 @@ fn main() -> anyhow::Result<()> {
     let mut recording_since: Option<Instant> = None;
     let mut is_recording = false;
     let mut next_stream_tick: Option<Instant> = None;
+    let mut prev_partial_words: Vec<String> = Vec::new();
+    let mut emitted_stable_words: Vec<String> = Vec::new();
     let max_record = Duration::from_secs(runtime.config().max_recording_seconds);
-    let stream_step = Duration::from_millis(runtime.config().streaming_step_ms.max(200));
+    let stream_step = Duration::from_millis(STREAM_STEP_MS.max(200));
 
     loop {
         match tray_handle.poll(&tray) {
@@ -92,6 +98,8 @@ fn main() -> anyhow::Result<()> {
                         is_recording = true;
                         recording_since = Some(Instant::now());
                         next_stream_tick = Some(Instant::now() + stream_step);
+                        prev_partial_words.clear();
+                        emitted_stable_words.clear();
                         if let Ok(mut status) = tray.status.lock() {
                             *status = "recording".into();
                         }
@@ -112,11 +120,21 @@ fn main() -> anyhow::Result<()> {
                         ReleaseOutcome::NoSpeechDetected => {
                             let _ = notify("Speech-to-Text", "No speech detected");
                         }
-                        ReleaseOutcome::Pasted => {
-                            let _ = notify("Speech-to-Text", "Pasted");
-                        }
-                        ReleaseOutcome::CopiedOnly => {
-                            let _ = notify("Speech-to-Text", "Copied (paste failed)");
+                        ReleaseOutcome::Finalized { transcript } => {
+                            let final_words = words(&transcript);
+                            let remaining = remaining_words(&emitted_stable_words, &final_words);
+                            let remaining_text = if remaining.is_empty() {
+                                String::new()
+                            } else {
+                                format!("{} ", remaining.join(" "))
+                            };
+                            runtime.copy_full_transcript(&transcript)?;
+                            let pasted = runtime.paste_chunk(&remaining_text)?;
+                            if pasted {
+                                let _ = notify("Speech-to-Text", "Pasted");
+                            } else {
+                                let _ = notify("Speech-to-Text", "Copied (paste failed)");
+                            }
                         }
                     }
 
@@ -144,6 +162,8 @@ fn main() -> anyhow::Result<()> {
                         is_recording = true;
                         recording_since = Some(Instant::now());
                         next_stream_tick = Some(Instant::now() + stream_step);
+                        prev_partial_words.clear();
+                        emitted_stable_words.clear();
                         if let Ok(mut status) = tray.status.lock() {
                             *status = "recording".into();
                         }
@@ -165,11 +185,21 @@ fn main() -> anyhow::Result<()> {
                         ReleaseOutcome::NoSpeechDetected => {
                             let _ = notify("Speech-to-Text", "No speech detected");
                         }
-                        ReleaseOutcome::Pasted => {
-                            let _ = notify("Speech-to-Text", "Pasted");
-                        }
-                        ReleaseOutcome::CopiedOnly => {
-                            let _ = notify("Speech-to-Text", "Copied (paste failed)");
+                        ReleaseOutcome::Finalized { transcript } => {
+                            let final_words = words(&transcript);
+                            let remaining = remaining_words(&emitted_stable_words, &final_words);
+                            let remaining_text = if remaining.is_empty() {
+                                String::new()
+                            } else {
+                                format!("{} ", remaining.join(" "))
+                            };
+                            runtime.copy_full_transcript(&transcript)?;
+                            let pasted = runtime.paste_chunk(&remaining_text)?;
+                            if pasted {
+                                let _ = notify("Speech-to-Text", "Pasted");
+                            } else {
+                                let _ = notify("Speech-to-Text", "Copied (paste failed)");
+                            }
                         }
                     }
 
@@ -204,11 +234,21 @@ fn main() -> anyhow::Result<()> {
                     ReleaseOutcome::NoSpeechDetected => {
                         let _ = notify("Speech-to-Text", "No speech detected");
                     }
-                    ReleaseOutcome::Pasted => {
-                        let _ = notify("Speech-to-Text", "Pasted");
-                    }
-                    ReleaseOutcome::CopiedOnly => {
-                        let _ = notify("Speech-to-Text", "Copied (paste failed)");
+                    ReleaseOutcome::Finalized { transcript } => {
+                        let final_words = words(&transcript);
+                        let remaining = remaining_words(&emitted_stable_words, &final_words);
+                        let remaining_text = if remaining.is_empty() {
+                            String::new()
+                        } else {
+                            format!("{} ", remaining.join(" "))
+                        };
+                        runtime.copy_full_transcript(&transcript)?;
+                        let pasted = runtime.paste_chunk(&remaining_text)?;
+                        if pasted {
+                            let _ = notify("Speech-to-Text", "Pasted");
+                        } else {
+                            let _ = notify("Speech-to-Text", "Copied (paste failed)");
+                        }
                     }
                 }
                 if let Ok(mut h) = tray.history.lock() {
@@ -226,10 +266,19 @@ fn main() -> anyhow::Result<()> {
             }
         }
 
-        if is_recording && runtime.config().streaming_enabled {
+        if is_recording {
             if let Some(tick_at) = next_stream_tick {
                 if Instant::now() >= tick_at {
-                    if let Ok(Some(partial)) = runtime.stream_partial(runtime.config().streaming_window_ms) {
+                    if let Ok(Some(partial)) = runtime.stream_partial(STREAM_WINDOW_MS) {
+                        let curr = words(&partial);
+                        let stable = stable_words(&prev_partial_words, &curr, STABLE_HOLDBACK_WORDS);
+                        let new_words = remaining_words(&emitted_stable_words, &stable);
+                        if !new_words.is_empty() {
+                            let chunk = format!("{} ", new_words.join(" "));
+                            let _ = runtime.paste_chunk(&chunk);
+                            emitted_stable_words.extend(new_words);
+                        }
+                        prev_partial_words = curr;
                         if cli.verbose {
                             eprintln!("[stream] {partial}");
                         }
@@ -241,4 +290,27 @@ fn main() -> anyhow::Result<()> {
 
         thread::sleep(Duration::from_millis(10));
     }
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split_whitespace().map(|s| s.to_string()).collect()
+}
+
+fn stable_words(prev: &[String], curr: &[String], holdback: usize) -> Vec<String> {
+    let lcp = prev
+        .iter()
+        .zip(curr.iter())
+        .take_while(|(a, b)| a == b)
+        .count();
+    let stable_count = lcp.saturating_sub(holdback);
+    curr.iter().take(stable_count).cloned().collect()
+}
+
+fn remaining_words<'a>(already_emitted: &'a [String], latest: &'a [String]) -> Vec<String> {
+    let lcp = already_emitted
+        .iter()
+        .zip(latest.iter())
+        .take_while(|(a, b)| a == b)
+        .count();
+    latest.iter().skip(lcp).cloned().collect()
 }

@@ -57,11 +57,10 @@ By default, the system default input device is used.
 To force a specific input, set `input_device_name` in `~/.config/speech-to-text/config.toml` to a substring of the desired device name.
 Run with `-v` to print detected input device names.
 
-## Streaming Config
-Streaming partial transcription is controlled in `~/.config/speech-to-text/config.toml`:
-- `streaming_enabled` (default `true`)
-- `streaming_step_ms` (default `900`)
-- `streaming_window_ms` (default `6000`)
+Streaming progressive paste is always on with built-in defaults:
+- stream tick every ~900ms
+- rolling 6s partial window
+- 6-word stability holdback before append-only paste
 
 ## Model Artifact
 `models/ggml-medium.en-q5_0.bin` is tracked via Git LFS and appended to the release binary by `scripts/package-single-file.sh`.

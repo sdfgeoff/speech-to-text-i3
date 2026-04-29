@@ -47,6 +47,14 @@ where
         self.orchestrator.history_mut()
     }
 
+    pub fn copy_full_transcript(&mut self, transcript: &str) -> Result<()> {
+        self.orchestrator.copy_full_transcript(transcript)
+    }
+
+    pub fn paste_chunk(&mut self, chunk: &str) -> Result<bool> {
+        self.orchestrator.paste_chunk(chunk)
+    }
+
     pub fn config(&self) -> &AppConfig {
         &self.config
     }
