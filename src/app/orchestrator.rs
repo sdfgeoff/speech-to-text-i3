@@ -76,7 +76,11 @@ where
             return Ok(None);
         }
 
-        let max_samples = ((window_ms as f32 / 1000.0) * 16_000.0) as usize;
+        let max_samples = if window_ms == 0 {
+            0
+        } else {
+            ((window_ms as f32 / 1000.0) * 16_000.0) as usize
+        };
         let slice = if pcm.len() > max_samples && max_samples > 0 {
             &pcm[pcm.len() - max_samples..]
         } else {

@@ -18,7 +18,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 const STREAM_STEP_MS: u64 = 900;
-const STREAM_WINDOW_MS: u64 = 6000;
+const STREAM_WINDOW_MS: u64 = 0;
 const STABLE_HOLDBACK_WORDS: usize = 6;
 
 #[derive(Debug, Parser)]
