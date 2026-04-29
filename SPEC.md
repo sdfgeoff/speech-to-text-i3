@@ -17,7 +17,7 @@ Build a Linux desktop speech-to-text application as a **single Rust binary** tha
 - Fully local inference, no network dependency.
 - Model family: Whisper via Rust bindings to `whisper.cpp`.
 - Rust package direction: `whisper-rs` for v1.
-- Model selection: **`ggml-base.en`**.
+- Model selection: **`ggml-medium.en`** (updated from `base.en` for improved accuracy).
 - Language: English-only.
 - Model shipping requirement: embedded in binary for runtime (no external runtime model file).
 - Model artifact policy: committed in repo using **Git LFS**.

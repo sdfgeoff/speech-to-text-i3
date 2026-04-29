@@ -6,7 +6,7 @@ pub struct WhisperTranscriber {
     ctx: WhisperContext,
 }
 
-const EMBEDDED_MODEL: &[u8] = include_bytes!("../../models/ggml-base.en.bin");
+const EMBEDDED_MODEL: &[u8] = include_bytes!("../../models/ggml-medium.en.bin");
 
 impl WhisperTranscriber {
     pub fn new_embedded() -> Result<Self> {
