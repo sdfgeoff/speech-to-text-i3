@@ -80,6 +80,7 @@ fn main() -> anyhow::Result<()> {
     let mut recording_since: Option<Instant> = None;
     let mut is_recording = false;
     let max_record = Duration::from_secs(runtime.config().max_recording_seconds);
+    let mut next_tray_rebind = Instant::now() + Duration::from_secs(5);
 
     loop {
         match tray_handle.poll(&tray) {
@@ -217,6 +218,11 @@ fn main() -> anyhow::Result<()> {
                     *status = "ready".into();
                 }
             }
+        }
+
+        if Instant::now() >= next_tray_rebind {
+            tray_handle.reregister();
+            next_tray_rebind = Instant::now() + Duration::from_secs(30);
         }
 
         thread::sleep(Duration::from_millis(10));

@@ -15,8 +15,10 @@ pub struct SharedTrayState {
 }
 
 pub struct TrayHandle {
-    icon: tray::TrayIcon,
+    icon: Arc<Mutex<tray::TrayIcon>>,
     last_right_click: Arc<Mutex<Option<Instant>>>,
+    hotkey: String,
+    recording: Arc<Mutex<bool>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,12 +93,41 @@ impl TrayHandle {
     }
 
     pub fn set_recording(&self, recording: bool) {
+        if let Ok(mut r) = self.recording.lock() {
+            *r = recording;
+        }
         let icon = if recording {
             build_mic_icon([46, 204, 113, 255])
         } else {
             build_mic_icon([230, 230, 230, 255])
         };
-        let _ = self.icon.set_icon(Some(icon));
+        if let Ok(icon_handle) = self.icon.lock() {
+            let _ = icon_handle.set_icon(Some(icon));
+        }
+    }
+
+    pub fn reregister(&self) {
+        let recording = self.recording.lock().map(|r| *r).unwrap_or(false);
+        let color = if recording {
+            [46, 204, 113, 255]
+        } else {
+            [230, 230, 230, 255]
+        };
+        match TrayIconBuilder::new()
+            .with_tooltip(format!("speech-to-text (hotkey: {})", self.hotkey))
+            .with_icon(build_mic_icon(color))
+            .build()
+        {
+            Ok(new_icon) => {
+                if let Ok(mut icon_handle) = self.icon.lock() {
+                    *icon_handle = new_icon;
+                }
+                eprintln!("[tray] re-registered tray icon");
+            }
+            Err(err) => {
+                eprintln!("[tray] re-register failed: {err}");
+            }
+        }
     }
 }
 
@@ -135,8 +166,10 @@ pub fn spawn_tray(history: &HistoryStore, hotkey: &str) -> Result<(SharedTraySta
     Ok((
         state,
         TrayHandle {
-            icon,
+            icon: Arc::new(Mutex::new(icon)),
             last_right_click: Arc::new(Mutex::new(None)),
+            hotkey: hotkey.to_string(),
+            recording: Arc::new(Mutex::new(false)),
         },
     ))
 }
