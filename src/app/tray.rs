@@ -16,7 +16,6 @@ pub struct SharedTrayState {
 pub struct TrayHandle {
     _icon: tray::TrayIcon,
     last_right_click: Arc<Mutex<Option<Instant>>>,
-    verbose: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,18 +30,11 @@ impl TrayHandle {
         let Ok(event) = rx.try_recv() else {
             return TrayAction::None;
         };
-        if self.verbose {
-            eprintln!("[tray] event: {:?}", event);
-        }
-
         match event {
             TrayIconEvent::Click {
                 button: MouseButton::Left,
                 ..
             } => {
-                if self.verbose {
-                    eprintln!("[tray] left click -> copy latest");
-                }
                 copy_latest(state);
                 TrayAction::None
             }
@@ -52,15 +44,9 @@ impl TrayHandle {
                 ..
             } => {
                 if self.should_ignore_right_click() {
-                    if self.verbose {
-                        eprintln!("[tray] right click ignored by debounce");
-                    }
                     return TrayAction::None;
                 }
-                let drained = self.drain_pending_click_events();
-                if self.verbose {
-                    eprintln!("[tray] right click accepted, drained {} queued events, launching dmenu", drained);
-                }
+                self.drain_pending_click_events();
                 pick_and_copy_history(state);
                 TrayAction::None
             }
@@ -68,21 +54,11 @@ impl TrayHandle {
                 button: MouseButton::Right,
                 button_state: MouseButtonState::Up,
                 ..
-            } => {
-                if self.verbose {
-                    eprintln!("[tray] right click up ignored");
-                }
-                TrayAction::None
-            }
+            } => TrayAction::None,
             TrayIconEvent::DoubleClick {
                 button: MouseButton::Left,
                 ..
-            } => {
-                if self.verbose {
-                    eprintln!("[tray] double left click -> quit");
-                }
-                TrayAction::Quit
-            }
+            } => TrayAction::Quit,
             _ => TrayAction::None,
         }
     }
@@ -103,17 +79,14 @@ impl TrayHandle {
         false
     }
 
-    fn drain_pending_click_events(&self) -> usize {
+    fn drain_pending_click_events(&self) {
         let rx = TrayIconEvent::receiver();
-        let mut n = 0usize;
         while rx.try_recv().is_ok() {
-            n += 1;
         }
-        n
     }
 }
 
-pub fn spawn_tray(history: &HistoryStore, verbose: bool) -> Result<(SharedTrayState, TrayHandle)> {
+pub fn spawn_tray(history: &HistoryStore) -> Result<(SharedTrayState, TrayHandle)> {
     let state = SharedTrayState {
         status: Arc::new(Mutex::new("ready".into())),
         history: Arc::new(Mutex::new(
@@ -127,7 +100,7 @@ pub fn spawn_tray(history: &HistoryStore, verbose: bool) -> Result<(SharedTraySt
 
     let icon = TrayIconBuilder::new()
         .with_tooltip("speech-to-text")
-        .with_icon(build_square_icon([220, 220, 220, 255]))
+        .with_icon(build_mic_icon())
         .build()?;
 
     Ok((
@@ -135,17 +108,40 @@ pub fn spawn_tray(history: &HistoryStore, verbose: bool) -> Result<(SharedTraySt
         TrayHandle {
             _icon: icon,
             last_right_click: Arc::new(Mutex::new(None)),
-            verbose,
         },
     ))
 }
 
-fn build_square_icon(rgba: [u8; 4]) -> Icon {
+fn build_mic_icon() -> Icon {
     let mut data = vec![0u8; 16 * 16 * 4];
-    for px in data.chunks_exact_mut(4) {
-        px.copy_from_slice(&rgba);
+    let fg = [230, 230, 230, 255];
+
+    // Mic head
+    for y in 2..9 {
+        for x in 5..11 {
+            if (x == 5 || x == 10) && (y == 2 || y == 8) {
+                continue;
+            }
+            set_px(&mut data, x, y, fg);
+        }
+    }
+    // Stem
+    for y in 9..12 {
+        set_px(&mut data, 7, y, fg);
+        set_px(&mut data, 8, y, fg);
+    }
+    // Base
+    for x in 5..11 {
+        set_px(&mut data, x, 13, fg);
     }
     Icon::from_rgba(data, 16, 16).expect("valid icon")
+}
+
+fn set_px(buf: &mut [u8], x: usize, y: usize, rgba: [u8; 4]) {
+    let idx = (y * 16 + x) * 4;
+    if idx + 3 < buf.len() {
+        buf[idx..idx + 4].copy_from_slice(&rgba);
+    }
 }
 
 fn copy_latest(state: &SharedTrayState) {
