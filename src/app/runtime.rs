@@ -35,24 +35,8 @@ where
         self.orchestrator.on_hotkey_released()
     }
 
-    pub fn stream_partial(&mut self, window_ms: u64) -> Result<Option<String>> {
-        self.orchestrator.stream_partial(window_ms)
-    }
-
     pub fn history(&self) -> &HistoryStore {
         self.orchestrator.history()
-    }
-
-    pub fn history_mut(&mut self) -> &mut HistoryStore {
-        self.orchestrator.history_mut()
-    }
-
-    pub fn copy_full_transcript(&mut self, transcript: &str) -> Result<()> {
-        self.orchestrator.copy_full_transcript(transcript)
-    }
-
-    pub fn paste_chunk(&mut self, chunk: &str) -> Result<bool> {
-        self.orchestrator.paste_chunk(chunk)
     }
 
     pub fn config(&self) -> &AppConfig {

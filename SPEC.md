@@ -36,9 +36,7 @@ Build a Linux desktop speech-to-text application as a **single Rust binary** tha
   - Prefer protocol-level repeat handling + defensive held-state guard.
 - Max recording safeguard: 5 minutes.
   - On auto-stop, still transcribe and alert user.
-- Triggering mode:
-  - release-to-transcribe final output on stop/release
-  - plus streaming partial transcription ticks while recording
+- Triggering mode: release-to-transcribe final output on stop/release.
 
 ## Audio Capture
 - Backend: `cpal`.

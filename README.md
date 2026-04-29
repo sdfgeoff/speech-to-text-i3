@@ -8,7 +8,6 @@ Local Linux tray speech-to-text daemon for i3/X11.
 - Right-click tray icon opens `dmenu` chooser of recent transcripts and copies selected item.
 - Double-left-click tray icon quits app.
 - Push-to-talk via global X11 hotkey (`Alt+Space` default).
-- Streaming partial transcription while recording (configurable in `config.toml`).
 - Local Whisper transcription (`ggml-medium.en-q5_0`) packaged into a single executable artifact post-build.
 - Clipboard copy + paste attempt into focused window.
 - Persistent transcript history (last 10 by default).
@@ -56,11 +55,6 @@ Tray icon uses native XEmbed so it is compatible with i3bar directly.
 By default, the system default input device is used.
 To force a specific input, set `input_device_name` in `~/.config/speech-to-text/config.toml` to a substring of the desired device name.
 Run with `-v` to print detected input device names.
-
-Streaming progressive paste is always on with built-in defaults:
-- stream tick every ~900ms
-- rolling 6s partial window
-- 6-word stability holdback before append-only paste
 
 ## Model Artifact
 `models/ggml-medium.en-q5_0.bin` is tracked via Git LFS and appended to the release binary by `scripts/package-single-file.sh`.
