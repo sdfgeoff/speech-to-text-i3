@@ -16,6 +16,7 @@ pub struct SharedTrayState {
 pub struct TrayHandle {
     _icon: tray::TrayIcon,
     last_right_click: Arc<Mutex<Option<Instant>>>,
+    verbose: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -30,12 +31,18 @@ impl TrayHandle {
         let Ok(event) = rx.try_recv() else {
             return TrayAction::None;
         };
+        if self.verbose {
+            eprintln!("[tray] event: {:?}", event);
+        }
 
         match event {
             TrayIconEvent::Click {
                 button: MouseButton::Left,
                 ..
             } => {
+                if self.verbose {
+                    eprintln!("[tray] left click -> copy latest");
+                }
                 copy_latest(state);
                 TrayAction::None
             }
@@ -44,16 +51,27 @@ impl TrayHandle {
                 ..
             } => {
                 if self.should_ignore_right_click() {
+                    if self.verbose {
+                        eprintln!("[tray] right click ignored by debounce");
+                    }
                     return TrayAction::None;
                 }
-                self.drain_pending_click_events();
+                let drained = self.drain_pending_click_events();
+                if self.verbose {
+                    eprintln!("[tray] right click accepted, drained {} queued events, launching dmenu", drained);
+                }
                 pick_and_copy_history(state);
                 TrayAction::None
             }
             TrayIconEvent::DoubleClick {
                 button: MouseButton::Left,
                 ..
-            } => TrayAction::Quit,
+            } => {
+                if self.verbose {
+                    eprintln!("[tray] double left click -> quit");
+                }
+                TrayAction::Quit
+            }
             _ => TrayAction::None,
         }
     }
@@ -74,13 +92,17 @@ impl TrayHandle {
         false
     }
 
-    fn drain_pending_click_events(&self) {
+    fn drain_pending_click_events(&self) -> usize {
         let rx = TrayIconEvent::receiver();
-        while rx.try_recv().is_ok() {}
+        let mut n = 0usize;
+        while rx.try_recv().is_ok() {
+            n += 1;
+        }
+        n
     }
 }
 
-pub fn spawn_tray(history: &HistoryStore) -> Result<(SharedTrayState, TrayHandle)> {
+pub fn spawn_tray(history: &HistoryStore, verbose: bool) -> Result<(SharedTrayState, TrayHandle)> {
     let state = SharedTrayState {
         status: Arc::new(Mutex::new("ready".into())),
         history: Arc::new(Mutex::new(
@@ -102,6 +124,7 @@ pub fn spawn_tray(history: &HistoryStore) -> Result<(SharedTrayState, TrayHandle
         TrayHandle {
             _icon: icon,
             last_right_click: Arc::new(Mutex::new(None)),
+            verbose,
         },
     ))
 }

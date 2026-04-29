@@ -33,7 +33,7 @@ fn main() -> anyhow::Result<()> {
     let config = AppConfig::load_or_create(&paths.config_file)?;
     let history = HistoryStore::load_or_create(&paths.history_file, config.history_limit)?;
 
-    let (tray, tray_handle) = spawn_tray(&history)?;
+    let (tray, tray_handle) = spawn_tray(&history, cli.verbose)?;
 
     if cli.verbose {
         if let Ok(devices) = CpalInput::list_input_devices() {
