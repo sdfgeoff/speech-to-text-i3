@@ -14,7 +14,7 @@ pub struct SharedTrayState {
 }
 
 pub struct TrayHandle {
-    _icon: tray::TrayIcon,
+    icon: tray::TrayIcon,
     last_right_click: Arc<Mutex<Option<Instant>>>,
 }
 
@@ -22,6 +22,7 @@ pub struct TrayHandle {
 pub enum TrayAction {
     None,
     Quit,
+    ToggleRecord,
 }
 
 impl TrayHandle {
@@ -33,11 +34,14 @@ impl TrayHandle {
         match event {
             TrayIconEvent::Click {
                 button: MouseButton::Left,
+                button_state: MouseButtonState::Down,
                 ..
-            } => {
-                copy_latest(state);
-                TrayAction::None
-            }
+            } => TrayAction::ToggleRecord,
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } => TrayAction::None,
             TrayIconEvent::Click {
                 button: MouseButton::Right,
                 button_state: MouseButtonState::Down,
@@ -84,6 +88,15 @@ impl TrayHandle {
         while rx.try_recv().is_ok() {
         }
     }
+
+    pub fn set_recording(&self, recording: bool) {
+        let icon = if recording {
+            build_mic_icon([46, 204, 113, 255])
+        } else {
+            build_mic_icon([230, 230, 230, 255])
+        };
+        let _ = self.icon.set_icon(Some(icon));
+    }
 }
 
 pub fn spawn_tray(history: &HistoryStore) -> Result<(SharedTrayState, TrayHandle)> {
@@ -100,21 +113,21 @@ pub fn spawn_tray(history: &HistoryStore) -> Result<(SharedTrayState, TrayHandle
 
     let icon = TrayIconBuilder::new()
         .with_tooltip("speech-to-text")
-        .with_icon(build_mic_icon())
+        .with_icon(build_mic_icon([230, 230, 230, 255]))
         .build()?;
 
     Ok((
         state,
         TrayHandle {
-            _icon: icon,
+            icon,
             last_right_click: Arc::new(Mutex::new(None)),
         },
     ))
 }
 
-fn build_mic_icon() -> Icon {
+fn build_mic_icon(color: [u8; 4]) -> Icon {
     let mut data = vec![0u8; 16 * 16 * 4];
-    let fg = [230, 230, 230, 255];
+    let fg = color;
 
     // Mic head
     for y in 2..9 {
@@ -141,16 +154,6 @@ fn set_px(buf: &mut [u8], x: usize, y: usize, rgba: [u8; 4]) {
     let idx = (y * 16 + x) * 4;
     if idx + 3 < buf.len() {
         buf[idx..idx + 4].copy_from_slice(&rgba);
-    }
-}
-
-fn copy_latest(state: &SharedTrayState) {
-    let history = match state.history.lock() {
-        Ok(h) => h,
-        Err(_) => return,
-    };
-    if let Some(first) = history.first() {
-        let _ = copy_to_clipboards(first);
     }
 }
 

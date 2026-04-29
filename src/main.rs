@@ -78,29 +78,81 @@ fn main() -> anyhow::Result<()> {
     }
 
     let mut recording_since: Option<Instant> = None;
+    let mut is_recording = false;
     let max_record = Duration::from_secs(runtime.config().max_recording_seconds);
 
     loop {
-        if let TrayAction::Quit = tray_handle.poll(&tray) {
-            break Ok(());
+        match tray_handle.poll(&tray) {
+            TrayAction::Quit => break Ok(()),
+            TrayAction::ToggleRecord => {
+                if !is_recording {
+                    if runtime.on_press()? {
+                        is_recording = true;
+                        recording_since = Some(Instant::now());
+                        if let Ok(mut status) = tray.status.lock() {
+                            *status = "recording".into();
+                        }
+                        tray_handle.set_recording(true);
+                        let _ = notify("Speech-to-Text", "Recording...");
+                    }
+                } else {
+                    recording_since = None;
+                    is_recording = false;
+                    if let Ok(mut status) = tray.status.lock() {
+                        *status = "transcribing".into();
+                    }
+                    tray_handle.set_recording(false);
+                    let _ = notify("Speech-to-Text", "Transcribing...");
+                    match runtime.on_release()? {
+                        ReleaseOutcome::Ignored => {}
+                        ReleaseOutcome::NoSpeechDetected => {
+                            let _ = notify("Speech-to-Text", "No speech detected");
+                        }
+                        ReleaseOutcome::Pasted => {
+                            let _ = notify("Speech-to-Text", "Pasted");
+                        }
+                        ReleaseOutcome::CopiedOnly => {
+                            let _ = notify("Speech-to-Text", "Copied (paste failed)");
+                        }
+                    }
+
+                    if let Ok(mut h) = tray.history.lock() {
+                        *h = runtime
+                            .history()
+                            .entries()
+                            .iter()
+                            .map(|e| e.text.clone())
+                            .collect();
+                    }
+                    runtime.history().save(&paths.history_file)?;
+                    if let Ok(mut status) = tray.status.lock() {
+                        *status = "ready".into();
+                    }
+                }
+            }
+            TrayAction::None => {}
         }
 
         if let Some(event) = hotkey.poll_event() {
             match event {
                 HotkeyEvent::Pressed => {
                     if runtime.on_press()? {
+                        is_recording = true;
                         recording_since = Some(Instant::now());
                         if let Ok(mut status) = tray.status.lock() {
                             *status = "recording".into();
                         }
+                        tray_handle.set_recording(true);
                         let _ = notify("Speech-to-Text", "Recording...");
                     }
                 }
                 HotkeyEvent::Released => {
                     recording_since = None;
+                    is_recording = false;
                     if let Ok(mut status) = tray.status.lock() {
                         *status = "transcribing".into();
                     }
+                    tray_handle.set_recording(false);
                     let _ = notify("Speech-to-Text", "Transcribing...");
                     match runtime.on_release()? {
                         ReleaseOutcome::Ignored => {}
@@ -134,9 +186,11 @@ fn main() -> anyhow::Result<()> {
         if let Some(started) = recording_since {
             if started.elapsed() >= max_record {
                 recording_since = None;
+                is_recording = false;
                 if let Ok(mut status) = tray.status.lock() {
                     *status = "transcribing".into();
                 }
+                tray_handle.set_recording(false);
                 let _ = notify("Speech-to-Text", "Recording limit reached; transcribing...");
                 match runtime.on_release()? {
                     ReleaseOutcome::Ignored => {}
