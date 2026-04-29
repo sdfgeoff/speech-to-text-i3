@@ -3,7 +3,10 @@
 Local Linux tray speech-to-text daemon for i3/X11.
 
 ## Features
-- Tray app with status icon and menu (`Recent` submenu, `Clear history`, `Quit`).
+- Native XEmbed tray icon (compatible with i3bar tray).
+- Left-click tray icon copies latest transcript.
+- Right-click tray icon opens `dmenu` chooser of recent transcripts and copies selected item.
+- Double-left-click tray icon quits app.
 - Push-to-talk via global X11 hotkey (`Alt+Space` default).
 - Local Whisper transcription (`ggml-base.en`) embedded in binary via `include_bytes!`.
 - Clipboard copy + paste attempt into focused window.
@@ -33,8 +36,7 @@ Verbose run:
 ## i3
 Default hotkey is `Alt+Space` and is grabbed directly by the app on X11.
 If it conflicts with existing i3 bindings, remove/rebind the conflicting i3 mapping.
-On i3bar, tray display is XEmbed-based. This app uses StatusNotifier, so `snixembed` is needed for icon bridging.
-The app attempts to start `snixembed --fork` automatically when running under i3.
+Tray icon uses native XEmbed so it is compatible with i3bar directly.
 
 ## Audio Device Selection
 By default, the system default input device is used.

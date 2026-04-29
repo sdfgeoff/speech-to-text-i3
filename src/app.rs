@@ -8,7 +8,6 @@ pub mod linux_audio;
 pub mod linux_hotkey;
 pub mod linux_notify;
 pub mod linux_paste;
-pub mod linux_tray_compat;
 pub mod linux_transcriber;
 pub mod runtime;
 pub mod single_instance;

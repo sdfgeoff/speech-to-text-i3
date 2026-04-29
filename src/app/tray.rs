@@ -1,10 +1,10 @@
 use crate::app::history::HistoryStore;
+use anyhow::Result;
 use arboard::{Clipboard, LinuxClipboardKind, SetExtLinux};
-use ksni::{
-    menu::{StandardItem, SubMenu},
-    MenuItem, Tray, TrayService,
-};
+use std::io::Write;
+use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
+use tray::{Icon, MouseButton, TrayIconBuilder, TrayIconEvent};
 
 #[derive(Clone)]
 pub struct SharedTrayState {
@@ -12,85 +12,48 @@ pub struct SharedTrayState {
     pub history: Arc<Mutex<Vec<String>>>,
 }
 
-pub struct AppTray {
-    pub state: SharedTrayState,
+pub struct TrayHandle {
+    _icon: tray::TrayIcon,
 }
 
-impl Tray for AppTray {
-    fn title(&self) -> String {
-        "Speech-to-Text".into()
-    }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrayAction {
+    None,
+    Quit,
+}
 
-    fn icon_name(&self) -> String {
-        let status = self.state.status.lock().ok().map(|s| s.clone()).unwrap_or_default();
-        match status.as_str() {
-            "recording" => "media-record".into(),
-            "error" => "dialog-warning".into(),
-            _ => "audio-input-microphone".into(),
-        }
-    }
+impl TrayHandle {
+    pub fn poll(&self, state: &SharedTrayState) -> TrayAction {
+        let rx = TrayIconEvent::receiver();
+        let Ok(event) = rx.try_recv() else {
+            return TrayAction::None;
+        };
 
-    fn menu(&self) -> Vec<MenuItem<Self>> {
-        let history = self
-            .state
-            .history
-            .lock()
-            .ok()
-            .map(|h| h.clone())
-            .unwrap_or_default();
-
-        let mut recent_items = vec![];
-        for entry in history.into_iter().take(10) {
-            let text = entry.clone();
-            recent_items.push(
-                StandardItem {
-                    label: entry,
-                    enabled: true,
-                    activate: Box::new(move |_| {
-                        if let Ok(mut clipboard) = Clipboard::new() {
-                            let _ = clipboard.set_text(text.clone());
-                            let _ = clipboard
-                                .set()
-                                .clipboard(LinuxClipboardKind::Primary)
-                                .text(text.clone());
-                        }
-                    }),
-                    ..Default::default()
-                }
-                .into(),
-            );
+        match event {
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                ..
+            } => {
+                copy_latest(state);
+                TrayAction::None
+            }
+            TrayIconEvent::Click {
+                button: MouseButton::Right,
+                ..
+            } => {
+                pick_and_copy_history(state);
+                TrayAction::None
+            }
+            TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } => TrayAction::Quit,
+            _ => TrayAction::None,
         }
-
-        let state_for_clear = self.state.clone();
-        let mut items = vec![SubMenu {
-            label: "Recent".into(),
-            submenu: recent_items,
-            ..Default::default()
-        }
-        .into()];
-        items.push(StandardItem {
-            label: "Clear history".into(),
-            enabled: true,
-            activate: Box::new(move |_| {
-                if let Ok(mut h) = state_for_clear.history.lock() {
-                    h.clear();
-                }
-            }),
-            ..Default::default()
-        }
-        .into());
-        items.push(StandardItem {
-            label: "Quit".into(),
-            enabled: true,
-            activate: Box::new(|_| std::process::exit(0)),
-            ..Default::default()
-        }
-        .into());
-        items
     }
 }
 
-pub fn spawn_tray(history: &HistoryStore) -> SharedTrayState {
+pub fn spawn_tray(history: &HistoryStore) -> Result<(SharedTrayState, TrayHandle)> {
     let state = SharedTrayState {
         status: Arc::new(Mutex::new("ready".into())),
         history: Arc::new(Mutex::new(
@@ -102,7 +65,82 @@ pub fn spawn_tray(history: &HistoryStore) -> SharedTrayState {
         )),
     };
 
-    let service = TrayService::new(AppTray { state: state.clone() });
-    service.spawn();
-    state
+    let icon = TrayIconBuilder::new()
+        .with_tooltip("speech-to-text")
+        .with_icon(build_square_icon([220, 220, 220, 255]))
+        .build()?;
+
+    Ok((state, TrayHandle { _icon: icon }))
+}
+
+fn build_square_icon(rgba: [u8; 4]) -> Icon {
+    let mut data = vec![0u8; 16 * 16 * 4];
+    for px in data.chunks_exact_mut(4) {
+        px.copy_from_slice(&rgba);
+    }
+    Icon::from_rgba(data, 16, 16).expect("valid icon")
+}
+
+fn copy_latest(state: &SharedTrayState) {
+    let history = match state.history.lock() {
+        Ok(h) => h,
+        Err(_) => return,
+    };
+    if let Some(first) = history.first() {
+        let _ = copy_to_clipboards(first);
+    }
+}
+
+fn pick_and_copy_history(state: &SharedTrayState) {
+    let history = match state.history.lock() {
+        Ok(h) => h.clone(),
+        Err(_) => return,
+    };
+    if history.is_empty() {
+        return;
+    }
+
+    if let Some(selected) = pick_with_dmenu(&history) {
+        let _ = copy_to_clipboards(&selected);
+    }
+}
+
+fn pick_with_dmenu(items: &[String]) -> Option<String> {
+    let mut child = Command::new("dmenu")
+        .arg("-i")
+        .arg("-l")
+        .arg("10")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .ok()?;
+
+    {
+        let stdin = child.stdin.as_mut()?;
+        for item in items {
+            let one_line = item.replace('\n', " ");
+            let _ = writeln!(stdin, "{one_line}");
+        }
+    }
+
+    let output = child.wait_with_output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let chosen = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if chosen.is_empty() {
+        None
+    } else {
+        Some(chosen)
+    }
+}
+
+fn copy_to_clipboards(text: &str) -> Result<()> {
+    let mut clipboard = Clipboard::new()?;
+    clipboard.set_text(text.to_string())?;
+    clipboard
+        .set()
+        .clipboard(LinuxClipboardKind::Primary)
+        .text(text.to_string())?;
+    Ok(())
 }

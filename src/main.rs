@@ -7,13 +7,12 @@ use app::linux_audio::CpalInput;
 use app::linux_hotkey::X11HotkeySource;
 use app::linux_notify::notify;
 use app::linux_paste::LinuxPasteEngine;
-use app::linux_tray_compat::maybe_start_snixembed_for_i3;
 use app::linux_transcriber::WhisperTranscriber;
 use app::orchestrator::ReleaseOutcome;
 use app::paths::bootstrap;
 use app::runtime::Runtime;
 use app::single_instance::acquire;
-use app::tray::spawn_tray;
+use app::tray::{spawn_tray, TrayAction};
 use clap::Parser;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -34,8 +33,7 @@ fn main() -> anyhow::Result<()> {
     let config = AppConfig::load_or_create(&paths.config_file)?;
     let history = HistoryStore::load_or_create(&paths.history_file, config.history_limit)?;
 
-    maybe_start_snixembed_for_i3();
-    let tray = spawn_tray(&history);
+    let (tray, tray_handle) = spawn_tray(&history)?;
 
     if cli.verbose {
         if let Ok(devices) = CpalInput::list_input_devices() {
@@ -83,6 +81,10 @@ fn main() -> anyhow::Result<()> {
     let max_record = Duration::from_secs(runtime.config().max_recording_seconds);
 
     loop {
+        if let TrayAction::Quit = tray_handle.poll(&tray) {
+            break Ok(());
+        }
+
         if let Some(event) = hotkey.poll_event() {
             match event {
                 HotkeyEvent::Pressed => {

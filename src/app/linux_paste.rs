@@ -2,6 +2,7 @@ use crate::app::interfaces::PasteEngine;
 use anyhow::Result;
 use arboard::{Clipboard, LinuxClipboardKind, SetExtLinux};
 use enigo::{Direction, Enigo, Key, Keyboard, Settings};
+use x11rb::protocol::xproto::ConnectionExt;
 
 pub struct LinuxPasteEngine {
     clipboard: Clipboard,
@@ -41,6 +42,33 @@ impl LinuxPasteEngine {
         }
         Ok(())
     }
+
+    fn choose_single_combo(&self) -> String {
+        if let Some(class) = focused_wm_class() {
+            let c = class.to_lowercase();
+            let terminal_like = [
+                "alacritty",
+                "kitty",
+                "wezterm",
+                "gnome-terminal",
+                "konsole",
+                "xterm",
+                "st-256color",
+                "terminator",
+                "foot",
+            ];
+            if terminal_like.iter().any(|k| c.contains(k)) {
+                return "Ctrl+Shift+V".to_string();
+            }
+        }
+        if self.paste_order.iter().any(|c| c == "Ctrl+V") {
+            return "Ctrl+V".to_string();
+        }
+        self.paste_order
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "Ctrl+V".to_string())
+    }
 }
 
 impl PasteEngine for LinuxPasteEngine {
@@ -54,10 +82,29 @@ impl PasteEngine for LinuxPasteEngine {
     }
 
     fn paste_into_focused_window(&mut self) -> Result<bool> {
-        let order = self.paste_order.clone();
-        for combo in order {
-            self.send_combo(&combo)?;
-        }
+        let combo = self.choose_single_combo();
+        self.send_combo(&combo)?;
         Ok(true)
     }
+}
+
+fn focused_wm_class() -> Option<String> {
+    let (conn, _) = x11rb::connect(None).ok()?;
+    let focus = conn.get_input_focus().ok()?.reply().ok()?.focus;
+    let atom = conn.intern_atom(false, b"WM_CLASS").ok()?.reply().ok()?.atom;
+    let prop = conn
+        .get_property(false, focus, atom, x11rb::protocol::xproto::AtomEnum::STRING, 0, u32::MAX)
+        .ok()?
+        .reply()
+        .ok()?;
+    if prop.value.is_empty() {
+        return None;
+    }
+    let parts: Vec<&str> = prop
+        .value
+        .split(|b| *b == 0)
+        .filter_map(|s| std::str::from_utf8(s).ok())
+        .filter(|s| !s.is_empty())
+        .collect();
+    Some(parts.join(" "))
 }
