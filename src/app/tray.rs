@@ -5,7 +5,7 @@ use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use tray::{Icon, MouseButton, TrayIconBuilder, TrayIconEvent};
+use tray::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
 #[derive(Clone)]
 pub struct SharedTrayState {
@@ -48,6 +48,7 @@ impl TrayHandle {
             }
             TrayIconEvent::Click {
                 button: MouseButton::Right,
+                button_state: MouseButtonState::Down,
                 ..
             } => {
                 if self.should_ignore_right_click() {
@@ -61,6 +62,16 @@ impl TrayHandle {
                     eprintln!("[tray] right click accepted, drained {} queued events, launching dmenu", drained);
                 }
                 pick_and_copy_history(state);
+                TrayAction::None
+            }
+            TrayIconEvent::Click {
+                button: MouseButton::Right,
+                button_state: MouseButtonState::Up,
+                ..
+            } => {
+                if self.verbose {
+                    eprintln!("[tray] right click up ignored");
+                }
                 TrayAction::None
             }
             TrayIconEvent::DoubleClick {
