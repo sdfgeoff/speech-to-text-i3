@@ -1798,6 +1798,7 @@ dependencies = [
  "dirs",
  "enigo",
  "libc",
+ "memmap2",
  "notify-rust",
  "serde",
  "serde_json",

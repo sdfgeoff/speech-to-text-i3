@@ -9,6 +9,7 @@ pub mod linux_hotkey;
 pub mod linux_notify;
 pub mod linux_paste;
 pub mod linux_transcriber;
+pub mod packaged_model;
 pub mod runtime;
 pub mod single_instance;
 pub mod tray;

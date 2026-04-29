@@ -19,7 +19,7 @@ Build a Linux desktop speech-to-text application as a **single Rust binary** tha
 - Rust package direction: `whisper-rs` for v1.
 - Model selection: **`ggml-medium.en`** (updated from `base.en` for improved accuracy).
 - Language: English-only.
-- Model shipping requirement: embedded in binary for runtime (no external runtime model file).
+- Model shipping requirement: single-file runtime artifact with model appended to executable payload (no external runtime model file).
 - Model artifact policy: committed in repo using **Git LFS**.
 - Model load strategy: eager load at startup.
 - Failure mode: if model fails to load, app still runs tray-only with obvious error icon and recording disabled.

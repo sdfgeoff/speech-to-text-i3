@@ -1,4 +1,5 @@
 use crate::app::interfaces::Transcriber;
+use crate::app::packaged_model;
 use anyhow::{anyhow, Result};
 use whisper_rs::{FullParams, SamplingStrategy, WhisperContext, WhisperContextParameters};
 
@@ -6,15 +7,20 @@ pub struct WhisperTranscriber {
     ctx: WhisperContext,
 }
 
-const EMBEDDED_MODEL: &[u8] = include_bytes!("../../models/ggml-medium.en.bin");
-
 impl WhisperTranscriber {
-    pub fn new_embedded() -> Result<Self> {
-        let ctx = WhisperContext::new_from_buffer_with_params(
-            EMBEDDED_MODEL,
-            WhisperContextParameters::default(),
-        )
-            .map_err(|e| anyhow!("load whisper model: {e}"))?;
+    pub fn new_from_packaged_or_file(fallback_model_path: &str) -> Result<Self> {
+        let ctx = match packaged_model::load_from_current_executable() {
+            Ok(payload) => WhisperContext::new_from_buffer_with_params(
+                payload.bytes(),
+                WhisperContextParameters::default(),
+            )
+            .map_err(|e| anyhow!("load packaged whisper model: {e}"))?,
+            Err(_) => WhisperContext::new_with_params(
+                fallback_model_path,
+                WhisperContextParameters::default(),
+            )
+            .map_err(|e| anyhow!("load whisper model from file: {e}"))?,
+        };
         Ok(Self { ctx })
     }
 }
