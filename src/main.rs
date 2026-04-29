@@ -276,10 +276,34 @@ fn main() -> anyhow::Result<()> {
                                 prev_partial_words.len().saturating_sub(STABLE_HOLDBACK_WORDS);
                             let stable_prev = &prev_partial_words[..stable_prev_len];
                             let new_words = remaining_words(&emitted_stable_words, stable_prev);
+                            if cli.verbose {
+                                eprintln!(
+                                    "[stream-debug] prev_words={} curr_words={} emitted_words={} stable_prev_words={} new_words={}",
+                                    prev_partial_words.len(),
+                                    curr.len(),
+                                    emitted_stable_words.len(),
+                                    stable_prev.len(),
+                                    new_words.len()
+                                );
+                                eprintln!("[stream-debug] prev='{}'", prev_partial_words.join(" "));
+                                eprintln!("[stream-debug] curr='{}'", curr.join(" "));
+                                eprintln!(
+                                    "[stream-debug] stable_prev='{}'",
+                                    stable_prev.join(" ")
+                                );
+                                eprintln!(
+                                    "[stream-debug] emitted='{}'",
+                                    emitted_stable_words.join(" ")
+                                );
+                                eprintln!("[stream-debug] new='{}'", new_words.join(" "));
+                            }
                             if !new_words.is_empty() {
                                 let chunk = format!("{} ", new_words.join(" "));
                                 let _ = runtime.paste_chunk(&chunk);
                                 emitted_stable_words.extend(new_words);
+                                if cli.verbose {
+                                    eprintln!("[stream-debug] pasted_chunk='{}'", chunk);
+                                }
                             }
                         }
                         prev_partial_words = curr;
