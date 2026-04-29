@@ -4,6 +4,7 @@ use arboard::{Clipboard, LinuxClipboardKind, SetExtLinux};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 use tray::{Icon, MouseButton, TrayIconBuilder, TrayIconEvent};
 
 #[derive(Clone)]
@@ -14,6 +15,7 @@ pub struct SharedTrayState {
 
 pub struct TrayHandle {
     _icon: tray::TrayIcon,
+    last_right_click: Arc<Mutex<Option<Instant>>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -41,6 +43,9 @@ impl TrayHandle {
                 button: MouseButton::Right,
                 ..
             } => {
+                if self.should_ignore_right_click() {
+                    return TrayAction::None;
+                }
                 pick_and_copy_history(state);
                 TrayAction::None
             }
@@ -50,6 +55,22 @@ impl TrayHandle {
             } => TrayAction::Quit,
             _ => TrayAction::None,
         }
+    }
+
+    fn should_ignore_right_click(&self) -> bool {
+        let mut last = match self.last_right_click.lock() {
+            Ok(v) => v,
+            Err(_) => return false,
+        };
+        let now = Instant::now();
+        if let Some(prev) = *last {
+            if now.duration_since(prev) < Duration::from_millis(300) {
+                *last = Some(now);
+                return true;
+            }
+        }
+        *last = Some(now);
+        false
     }
 }
 
@@ -70,7 +91,13 @@ pub fn spawn_tray(history: &HistoryStore) -> Result<(SharedTrayState, TrayHandle
         .with_icon(build_square_icon([220, 220, 220, 255]))
         .build()?;
 
-    Ok((state, TrayHandle { _icon: icon }))
+    Ok((
+        state,
+        TrayHandle {
+            _icon: icon,
+            last_right_click: Arc::new(Mutex::new(None)),
+        },
+    ))
 }
 
 fn build_square_icon(rgba: [u8; 4]) -> Icon {
