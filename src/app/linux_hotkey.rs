@@ -1,0 +1,63 @@
+use crate::app::interfaces::{HotkeyEvent, HotkeySource};
+use anyhow::{anyhow, Context, Result};
+use x11rb::connection::Connection;
+use x11rb::protocol::xproto::{ConnectionExt, EventMask, GrabMode, KeyButMask, ModMask};
+use x11rb::protocol::Event;
+use x11rb::rust_connection::RustConnection;
+
+pub struct X11HotkeySource {
+    conn: RustConnection,
+    keycode: u8,
+}
+
+impl X11HotkeySource {
+    pub fn new_alt_space() -> Result<Self> {
+        let (conn, screen_num) = x11rb::connect(None)?;
+        let setup = conn.setup();
+        let screen = &setup.roots[screen_num];
+        let root = screen.root;
+
+        let keycode = keycode_for_keysym(&conn, 0x20).ok_or_else(|| anyhow!("space keycode not found"))?;
+
+        conn.change_window_attributes(
+            root,
+            &x11rb::protocol::xproto::ChangeWindowAttributesAux::new().event_mask(EventMask::KEY_PRESS | EventMask::KEY_RELEASE),
+        )?;
+
+        let mods = [ModMask::M1, ModMask::M1 | ModMask::LOCK, ModMask::M1 | ModMask::M2, ModMask::M1 | ModMask::M2 | ModMask::LOCK];
+        for m in mods {
+            conn.grab_key(false, root, m, keycode, GrabMode::ASYNC, GrabMode::ASYNC)
+                .with_context(|| "grab Alt+Space")?;
+        }
+        conn.flush()?;
+
+        Ok(Self { conn, keycode })
+    }
+}
+
+impl HotkeySource for X11HotkeySource {
+    fn poll_event(&mut self) -> Option<HotkeyEvent> {
+        let event = self.conn.poll_for_event().ok()??;
+        match event {
+            Event::KeyPress(e) if e.detail == self.keycode && e.state.contains(KeyButMask::MOD1) => {
+                Some(HotkeyEvent::Pressed)
+            }
+            Event::KeyRelease(e) if e.detail == self.keycode => Some(HotkeyEvent::Released),
+            _ => None,
+        }
+    }
+}
+
+fn keycode_for_keysym(conn: &RustConnection, target: u32) -> Option<u8> {
+    let setup = conn.setup();
+    let first = setup.min_keycode;
+    let count = setup.max_keycode - setup.min_keycode + 1;
+    let reply = conn.get_keyboard_mapping(first, count).ok()?.reply().ok()?;
+    let per = reply.keysyms_per_keycode as usize;
+    for (idx, chunk) in reply.keysyms.chunks(per).enumerate() {
+        if chunk.contains(&target) {
+            return Some(first + idx as u8);
+        }
+    }
+    None
+}

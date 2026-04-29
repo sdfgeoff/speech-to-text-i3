@@ -1,30 +1,157 @@
 mod app;
 
-use app::{config::AppConfig, history::HistoryStore};
+use app::config::AppConfig;
+use app::history::HistoryStore;
+use app::interfaces::{HotkeyEvent, HotkeySource};
+use app::linux_audio::CpalInput;
+use app::linux_hotkey::X11HotkeySource;
+use app::linux_notify::notify;
+use app::linux_paste::LinuxPasteEngine;
+use app::linux_transcriber::WhisperTranscriber;
+use app::orchestrator::ReleaseOutcome;
+use app::paths::bootstrap;
+use app::runtime::Runtime;
+use app::single_instance::acquire;
+use app::tray::spawn_tray;
 use clap::Parser;
+use std::thread;
+use std::time::{Duration, Instant};
 
 #[derive(Debug, Parser)]
 #[command(name = "speech-to-text")]
 #[command(about = "Local tray speech-to-text daemon")]
 struct Cli {
-    /// Enable verbose logging for this run
     #[arg(short = 'v', long = "verbose")]
     verbose: bool,
 }
 
 fn main() -> anyhow::Result<()> {
     let cli = Cli::parse();
+    let paths = bootstrap()?;
+    let _guard = acquire(&paths.lock_file)?;
 
-    let bootstrap = app::paths::bootstrap()?;
-    let config = AppConfig::load_or_create(&bootstrap.config_file)?;
-    let history = HistoryStore::load_or_create(&bootstrap.history_file, config.history_limit)?;
+    let config = AppConfig::load_or_create(&paths.config_file)?;
+    let history = HistoryStore::load_or_create(&paths.history_file, config.history_limit)?;
 
-    println!(
-        "Initialized speech-to-text: verbose={}, hotkey={}, history_items={}",
-        cli.verbose,
-        config.hotkey,
-        history.entries().len()
-    );
+    let tray = spawn_tray(&history);
 
-    Ok(())
+    let audio = CpalInput::new();
+    let transcriber = WhisperTranscriber::new_embedded();
+
+    let mut runtime = if let Ok(transcriber) = transcriber {
+        let paste = LinuxPasteEngine::new(config.paste_order.clone())?;
+        Runtime::new(audio, transcriber, paste, history, config)
+    } else {
+        if let Ok(mut status) = tray.status.lock() {
+            *status = "error".into();
+        }
+        notify("Speech-to-Text", "Model load failed; tray-only mode")?;
+        loop {
+            thread::sleep(Duration::from_millis(1000));
+        }
+    };
+
+    let mut hotkey = match X11HotkeySource::new_alt_space() {
+        Ok(h) => h,
+        Err(_) => {
+            if let Ok(mut status) = tray.status.lock() {
+                *status = "error".into();
+            }
+            notify("Speech-to-Text", "Hotkey unavailable; push-to-talk disabled")?;
+            loop {
+                thread::sleep(Duration::from_millis(1000));
+            }
+        }
+    };
+
+    if cli.verbose {
+        eprintln!("speech-to-text running");
+    }
+
+    let mut recording_since: Option<Instant> = None;
+    let max_record = Duration::from_secs(runtime.config().max_recording_seconds);
+
+    loop {
+        if let Some(event) = hotkey.poll_event() {
+            match event {
+                HotkeyEvent::Pressed => {
+                    if runtime.on_press()? {
+                        recording_since = Some(Instant::now());
+                        if let Ok(mut status) = tray.status.lock() {
+                            *status = "recording".into();
+                        }
+                        let _ = notify("Speech-to-Text", "Recording...");
+                    }
+                }
+                HotkeyEvent::Released => {
+                    recording_since = None;
+                    if let Ok(mut status) = tray.status.lock() {
+                        *status = "transcribing".into();
+                    }
+                    let _ = notify("Speech-to-Text", "Transcribing...");
+                    match runtime.on_release()? {
+                        ReleaseOutcome::Ignored => {}
+                        ReleaseOutcome::NoSpeechDetected => {
+                            let _ = notify("Speech-to-Text", "No speech detected");
+                        }
+                        ReleaseOutcome::Pasted => {
+                            let _ = notify("Speech-to-Text", "Pasted");
+                        }
+                        ReleaseOutcome::CopiedOnly => {
+                            let _ = notify("Speech-to-Text", "Copied (paste failed)");
+                        }
+                    }
+
+                    if let Ok(mut h) = tray.history.lock() {
+                        *h = runtime
+                            .history()
+                            .entries()
+                            .iter()
+                            .map(|e| e.text.clone())
+                            .collect();
+                    }
+                    runtime.history().save(&paths.history_file)?;
+                    if let Ok(mut status) = tray.status.lock() {
+                        *status = "ready".into();
+                    }
+                }
+            }
+        }
+
+        if let Some(started) = recording_since {
+            if started.elapsed() >= max_record {
+                recording_since = None;
+                if let Ok(mut status) = tray.status.lock() {
+                    *status = "transcribing".into();
+                }
+                let _ = notify("Speech-to-Text", "Recording limit reached; transcribing...");
+                match runtime.on_release()? {
+                    ReleaseOutcome::Ignored => {}
+                    ReleaseOutcome::NoSpeechDetected => {
+                        let _ = notify("Speech-to-Text", "No speech detected");
+                    }
+                    ReleaseOutcome::Pasted => {
+                        let _ = notify("Speech-to-Text", "Pasted");
+                    }
+                    ReleaseOutcome::CopiedOnly => {
+                        let _ = notify("Speech-to-Text", "Copied (paste failed)");
+                    }
+                }
+                if let Ok(mut h) = tray.history.lock() {
+                    *h = runtime
+                        .history()
+                        .entries()
+                        .iter()
+                        .map(|e| e.text.clone())
+                        .collect();
+                }
+                runtime.history().save(&paths.history_file)?;
+                if let Ok(mut status) = tray.status.lock() {
+                    *status = "ready".into();
+                }
+            }
+        }
+
+        thread::sleep(Duration::from_millis(10));
+    }
 }
