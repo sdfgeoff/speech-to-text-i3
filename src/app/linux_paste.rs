@@ -90,21 +90,31 @@ impl PasteEngine for LinuxPasteEngine {
 
 fn focused_wm_class() -> Option<String> {
     let (conn, _) = x11rb::connect(None).ok()?;
-    let focus = conn.get_input_focus().ok()?.reply().ok()?.focus;
+    let mut win = conn.get_input_focus().ok()?.reply().ok()?.focus;
     let atom = conn.intern_atom(false, b"WM_CLASS").ok()?.reply().ok()?.atom;
-    let prop = conn
-        .get_property(false, focus, atom, x11rb::protocol::xproto::AtomEnum::STRING, 0, u32::MAX)
-        .ok()?
-        .reply()
-        .ok()?;
-    if prop.value.is_empty() {
-        return None;
+    for _ in 0..12 {
+        let prop = conn
+            .get_property(false, win, atom, x11rb::protocol::xproto::AtomEnum::STRING, 0, u32::MAX)
+            .ok()?
+            .reply()
+            .ok()?;
+        if !prop.value.is_empty() {
+            let parts: Vec<&str> = prop
+                .value
+                .split(|b| *b == 0)
+                .filter_map(|s| std::str::from_utf8(s).ok())
+                .filter(|s| !s.is_empty())
+                .collect();
+            if !parts.is_empty() {
+                return Some(parts.join(" "));
+            }
+        }
+
+        let tree = conn.query_tree(win).ok()?.reply().ok()?;
+        if tree.parent == win || tree.parent == 0 {
+            break;
+        }
+        win = tree.parent;
     }
-    let parts: Vec<&str> = prop
-        .value
-        .split(|b| *b == 0)
-        .filter_map(|s| std::str::from_utf8(s).ok())
-        .filter(|s| !s.is_empty())
-        .collect();
-    Some(parts.join(" "))
+    None
 }
