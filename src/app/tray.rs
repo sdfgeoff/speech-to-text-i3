@@ -113,17 +113,21 @@ pub fn spawn_tray(history: &HistoryStore, hotkey: &str) -> Result<(SharedTraySta
     };
 
     let mut icon_result = None;
-    for _ in 0..20 {
+    for attempt in 1..=20 {
         match TrayIconBuilder::new()
             .with_tooltip(format!("speech-to-text (hotkey: {hotkey})"))
             .with_icon(build_mic_icon([230, 230, 230, 255]))
             .build()
         {
             Ok(icon) => {
+                eprintln!("[tray] initialized on attempt {attempt}");
                 icon_result = Some(icon);
                 break;
             }
-            Err(_) => thread::sleep(Duration::from_millis(500)),
+            Err(err) => {
+                eprintln!("[tray] init attempt {attempt} failed: {err}");
+                thread::sleep(Duration::from_millis(500));
+            }
         }
     }
     let icon = icon_result.ok_or_else(|| anyhow::anyhow!("failed to create tray icon"))?;
