@@ -46,6 +46,7 @@ impl TrayHandle {
                 if self.should_ignore_right_click() {
                     return TrayAction::None;
                 }
+                self.drain_pending_click_events();
                 pick_and_copy_history(state);
                 TrayAction::None
             }
@@ -71,6 +72,11 @@ impl TrayHandle {
         }
         *last = Some(now);
         false
+    }
+
+    fn drain_pending_click_events(&self) {
+        let rx = TrayIconEvent::receiver();
+        while rx.try_recv().is_ok() {}
     }
 }
 
