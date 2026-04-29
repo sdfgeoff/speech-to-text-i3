@@ -4,12 +4,14 @@ use std::fs;
 use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(default)]
 pub struct AppConfig {
     pub hotkey: String,
     pub notifications: bool,
     pub history_limit: usize,
     pub max_recording_seconds: u64,
     pub paste_order: Vec<String>,
+    pub input_device_name: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -24,6 +26,7 @@ impl Default for AppConfig {
                 "Ctrl+V".to_string(),
                 "Shift+Insert".to_string(),
             ],
+            input_device_name: None,
         }
     }
 }

@@ -7,6 +7,7 @@ use app::linux_audio::CpalInput;
 use app::linux_hotkey::X11HotkeySource;
 use app::linux_notify::notify;
 use app::linux_paste::LinuxPasteEngine;
+use app::linux_tray_compat::maybe_start_snixembed_for_i3;
 use app::linux_transcriber::WhisperTranscriber;
 use app::orchestrator::ReleaseOutcome;
 use app::paths::bootstrap;
@@ -33,9 +34,19 @@ fn main() -> anyhow::Result<()> {
     let config = AppConfig::load_or_create(&paths.config_file)?;
     let history = HistoryStore::load_or_create(&paths.history_file, config.history_limit)?;
 
+    maybe_start_snixembed_for_i3();
     let tray = spawn_tray(&history);
 
-    let audio = CpalInput::new();
+    if cli.verbose {
+        if let Ok(devices) = CpalInput::list_input_devices() {
+            eprintln!("input devices:");
+            for d in devices {
+                eprintln!("  - {d}");
+            }
+        }
+    }
+
+    let audio = CpalInput::new(config.input_device_name.clone());
     let transcriber = WhisperTranscriber::new_embedded();
 
     let mut runtime = if let Ok(transcriber) = transcriber {

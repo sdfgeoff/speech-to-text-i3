@@ -33,6 +33,13 @@ Verbose run:
 ## i3
 Default hotkey is `Alt+Space` and is grabbed directly by the app on X11.
 If it conflicts with existing i3 bindings, remove/rebind the conflicting i3 mapping.
+On i3bar, tray display is XEmbed-based. This app uses StatusNotifier, so `snixembed` is needed for icon bridging.
+The app attempts to start `snixembed --fork` automatically when running under i3.
+
+## Audio Device Selection
+By default, the system default input device is used.
+To force a specific input, set `input_device_name` in `~/.config/speech-to-text/config.toml` to a substring of the desired device name.
+Run with `-v` to print detected input device names.
 
 ## Model Artifact
 `models/ggml-base.en.bin` is tracked via Git LFS.

@@ -3,19 +3,52 @@ use anyhow::{anyhow, Context, Result};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::{Arc, Mutex};
 
+const TARGET_SAMPLE_RATE: u32 = 16_000;
+
 pub struct CpalInput {
     stream: Option<cpal::Stream>,
     samples: Arc<Mutex<Vec<f32>>>,
     is_recording: bool,
+    input_sample_rate: u32,
+    input_channels: u16,
+    preferred_device_name: Option<String>,
 }
 
 impl CpalInput {
-    pub fn new() -> Self {
+    pub fn new(preferred_device_name: Option<String>) -> Self {
         Self {
             stream: None,
             samples: Arc::new(Mutex::new(Vec::new())),
             is_recording: false,
+            input_sample_rate: TARGET_SAMPLE_RATE,
+            input_channels: 1,
+            preferred_device_name,
         }
+    }
+
+    pub fn list_input_devices() -> Result<Vec<String>> {
+        let host = cpal::default_host();
+        let mut out = vec![];
+        for device in host.input_devices().context("enumerate input devices")? {
+            out.push(device.name().unwrap_or_else(|_| "<unknown>".to_string()));
+        }
+        Ok(out)
+    }
+
+    fn select_input_device(&self, host: &cpal::Host) -> Result<cpal::Device> {
+        if let Some(wanted) = &self.preferred_device_name {
+            let wanted_l = wanted.to_lowercase();
+            for device in host.input_devices().context("enumerate input devices")? {
+                let name = device.name().unwrap_or_default();
+                if name.to_lowercase().contains(&wanted_l) {
+                    return Ok(device);
+                }
+            }
+            return Err(anyhow!("input device not found matching '{wanted}'"));
+        }
+
+        host.default_input_device()
+            .ok_or_else(|| anyhow!("no default input device"))
     }
 }
 
@@ -27,10 +60,12 @@ impl AudioInput for CpalInput {
 
         self.samples.lock().map_err(|_| anyhow!("poison"))?.clear();
         let host = cpal::default_host();
-        let device = host.default_input_device().ok_or_else(|| anyhow!("no input device"))?;
+        let device = self.select_input_device(&host)?;
         let config = device.default_input_config().context("default input config")?;
-        let samples = self.samples.clone();
+        self.input_sample_rate = config.sample_rate().0;
+        self.input_channels = config.channels();
 
+        let samples = self.samples.clone();
         let stream = match config.sample_format() {
             cpal::SampleFormat::F32 => device.build_input_stream(
                 &config.clone().into(),
@@ -74,7 +109,71 @@ impl AudioInput for CpalInput {
     fn stop(&mut self) -> Result<Vec<f32>> {
         self.is_recording = false;
         self.stream.take();
-        let data = self.samples.lock().map_err(|_| anyhow!("poison"))?.clone();
-        Ok(data)
+        let interleaved = self.samples.lock().map_err(|_| anyhow!("poison"))?.clone();
+        if interleaved.is_empty() {
+            return Ok(vec![]);
+        }
+
+        let mono = downmix_to_mono(&interleaved, self.input_channels);
+        Ok(resample_linear(&mono, self.input_sample_rate, TARGET_SAMPLE_RATE))
+    }
+}
+
+fn downmix_to_mono(interleaved: &[f32], channels: u16) -> Vec<f32> {
+    let ch = channels.max(1) as usize;
+    if ch == 1 {
+        return interleaved.to_vec();
+    }
+
+    let mut out = Vec::with_capacity(interleaved.len() / ch);
+    for frame in interleaved.chunks(ch) {
+        let sum: f32 = frame.iter().copied().sum();
+        out.push(sum / frame.len() as f32);
+    }
+    out
+}
+
+fn resample_linear(input: &[f32], in_rate: u32, out_rate: u32) -> Vec<f32> {
+    if input.is_empty() || in_rate == 0 || out_rate == 0 {
+        return vec![];
+    }
+    if in_rate == out_rate {
+        return input.to_vec();
+    }
+
+    let ratio = in_rate as f64 / out_rate as f64;
+    let out_len = ((input.len() as f64) * (out_rate as f64) / (in_rate as f64)).round() as usize;
+    let mut out = Vec::with_capacity(out_len);
+
+    for i in 0..out_len {
+        let src_pos = (i as f64) * ratio;
+        let idx = src_pos.floor() as usize;
+        let frac = (src_pos - idx as f64) as f32;
+
+        let a = input.get(idx).copied().unwrap_or(0.0);
+        let b = input.get(idx + 1).copied().unwrap_or(a);
+        out.push(a + (b - a) * frac);
+    }
+
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn downmix_stereo_to_mono() {
+        let stereo = vec![1.0, -1.0, 0.5, 0.5];
+        let mono = downmix_to_mono(&stereo, 2);
+        assert_eq!(mono, vec![0.0, 0.5]);
+    }
+
+    #[test]
+    fn resample_48k_to_16k_keeps_non_empty() {
+        let input = vec![0.0; 48_000];
+        let out = resample_linear(&input, 48_000, 16_000);
+        assert!(!out.is_empty());
+        assert!((out.len() as i64 - 16_000).abs() <= 1);
     }
 }
