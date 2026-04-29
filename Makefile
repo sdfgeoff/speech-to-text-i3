@@ -2,7 +2,7 @@
 
 BIN := target/release/speech_to_text_tray
 BUNDLED := target/release/speech_to_text_tray.single
-MODEL := models/ggml-medium.en-q5_0.bin
+MODEL := models/ggml-base.en.bin
 
 all: package
 
