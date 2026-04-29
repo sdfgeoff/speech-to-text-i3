@@ -8,7 +8,7 @@ Local Linux tray speech-to-text daemon for i3/X11.
 - Right-click tray icon opens `dmenu` chooser of recent transcripts and copies selected item.
 - Double-left-click tray icon quits app.
 - Push-to-talk via global X11 hotkey (`Alt+Space` default).
-- Local Whisper transcription (`ggml-medium.en-q5_0`) packaged into a single executable artifact post-build.
+- Local Whisper transcription (`ggml-small.en`) packaged into a single executable artifact post-build.
 - Clipboard copy + paste attempt into focused window.
 - Persistent transcript history (last 10 by default).
 
@@ -57,4 +57,4 @@ To force a specific input, set `input_device_name` in `~/.config/speech-to-text/
 Run with `-v` to print detected input device names.
 
 ## Model Artifact
-`models/ggml-medium.en-q5_0.bin` is tracked via Git LFS and appended to the release binary by `scripts/package-single-file.sh`.
+`models/ggml-small.en.bin` is tracked via Git LFS and appended to the release binary by `scripts/package-single-file.sh`.

@@ -2,7 +2,7 @@
 set -euo pipefail
 
 BIN_PATH="${1:-target/release/speech_to_text_tray}"
-MODEL_PATH="${2:-models/ggml-medium.en-q5_0.bin}"
+MODEL_PATH="${2:-models/ggml-small.en.bin}"
 OUT_PATH="${3:-target/release/speech_to_text_tray.single}"
 
 if [[ ! -f "$BIN_PATH" ]]; then

@@ -45,7 +45,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     let audio = CpalInput::new(config.input_device_name.clone());
-    let transcriber = WhisperTranscriber::new_from_packaged_or_file("models/ggml-medium.en-q5_0.bin");
+    let transcriber = WhisperTranscriber::new_from_packaged_or_file("models/ggml-small.en.bin");
 
     let mut runtime = if let Ok(transcriber) = transcriber {
         let paste = LinuxPasteEngine::new(config.paste_order.clone())?;
