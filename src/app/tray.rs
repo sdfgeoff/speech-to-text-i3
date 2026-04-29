@@ -4,6 +4,7 @@ use arboard::{Clipboard, LinuxClipboardKind, SetExtLinux};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::{Duration, Instant};
 use tray::{Icon, MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 
@@ -111,10 +112,21 @@ pub fn spawn_tray(history: &HistoryStore, hotkey: &str) -> Result<(SharedTraySta
         )),
     };
 
-    let icon = TrayIconBuilder::new()
-        .with_tooltip(format!("speech-to-text (hotkey: {hotkey})"))
-        .with_icon(build_mic_icon([230, 230, 230, 255]))
-        .build()?;
+    let mut icon_result = None;
+    for _ in 0..20 {
+        match TrayIconBuilder::new()
+            .with_tooltip(format!("speech-to-text (hotkey: {hotkey})"))
+            .with_icon(build_mic_icon([230, 230, 230, 255]))
+            .build()
+        {
+            Ok(icon) => {
+                icon_result = Some(icon);
+                break;
+            }
+            Err(_) => thread::sleep(Duration::from_millis(500)),
+        }
+    }
+    let icon = icon_result.ok_or_else(|| anyhow::anyhow!("failed to create tray icon"))?;
 
     Ok((
         state,
