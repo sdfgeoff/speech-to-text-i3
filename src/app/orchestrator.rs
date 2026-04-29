@@ -1,6 +1,6 @@
 use crate::app::history::{HistoryEntry, HistoryStore};
 use crate::app::interfaces::{AudioInput, PasteEngine, Transcriber};
-use crate::app::state::RuntimeState;
+use crate::app::state::{AppMode, RuntimeState};
 use anyhow::Result;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -74,6 +74,33 @@ where
         }
     }
 
+    pub fn stream_partial(&mut self, window_ms: u64) -> Result<Option<String>> {
+        if self.state.mode() != AppMode::Recording {
+            return Ok(None);
+        }
+        let pcm = self.audio.snapshot()?;
+        if pcm.is_empty() {
+            return Ok(None);
+        }
+
+        let max_samples = ((window_ms as f32 / 1000.0) * 16_000.0) as usize;
+        let slice = if pcm.len() > max_samples && max_samples > 0 {
+            &pcm[pcm.len() - max_samples..]
+        } else {
+            &pcm
+        };
+        if slice.len() < 8_000 {
+            return Ok(None);
+        }
+
+        let transcript = self.transcriber.transcribe(slice)?;
+        if transcript.is_empty() {
+            Ok(None)
+        } else {
+            Ok(Some(transcript))
+        }
+    }
+
     pub fn history(&self) -> &HistoryStore {
         &self.history
     }
@@ -111,6 +138,10 @@ mod tests {
         fn start(&mut self) -> Result<()> {
             self.started = true;
             Ok(())
+        }
+
+        fn snapshot(&self) -> Result<Vec<f32>> {
+            Ok(self.data.clone())
         }
 
         fn stop(&mut self) -> Result<Vec<f32>> {

@@ -35,6 +35,10 @@ where
         self.orchestrator.on_hotkey_released()
     }
 
+    pub fn stream_partial(&mut self, window_ms: u64) -> Result<Option<String>> {
+        self.orchestrator.stream_partial(window_ms)
+    }
+
     pub fn history(&self) -> &HistoryStore {
         self.orchestrator.history()
     }

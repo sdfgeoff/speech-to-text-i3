@@ -106,16 +106,21 @@ impl AudioInput for CpalInput {
         Ok(())
     }
 
-    fn stop(&mut self) -> Result<Vec<f32>> {
-        self.is_recording = false;
-        self.stream.take();
+    fn snapshot(&self) -> Result<Vec<f32>> {
         let interleaved = self.samples.lock().map_err(|_| anyhow!("poison"))?.clone();
         if interleaved.is_empty() {
             return Ok(vec![]);
         }
 
         let mono = downmix_to_mono(&interleaved, self.input_channels);
-        Ok(resample_linear(&mono, self.input_sample_rate, TARGET_SAMPLE_RATE))
+        let pcm16k = resample_linear(&mono, self.input_sample_rate, TARGET_SAMPLE_RATE);
+        Ok(pcm16k)
+    }
+
+    fn stop(&mut self) -> Result<Vec<f32>> {
+        self.is_recording = false;
+        self.stream.take();
+        self.snapshot()
     }
 }
 

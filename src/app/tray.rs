@@ -99,7 +99,7 @@ impl TrayHandle {
     }
 }
 
-pub fn spawn_tray(history: &HistoryStore) -> Result<(SharedTrayState, TrayHandle)> {
+pub fn spawn_tray(history: &HistoryStore, hotkey: &str) -> Result<(SharedTrayState, TrayHandle)> {
     let state = SharedTrayState {
         status: Arc::new(Mutex::new("ready".into())),
         history: Arc::new(Mutex::new(
@@ -112,7 +112,7 @@ pub fn spawn_tray(history: &HistoryStore) -> Result<(SharedTrayState, TrayHandle
     };
 
     let icon = TrayIconBuilder::new()
-        .with_tooltip("speech-to-text")
+        .with_tooltip(format!("speech-to-text (hotkey: {hotkey})"))
         .with_icon(build_mic_icon([230, 230, 230, 255]))
         .build()?;
 

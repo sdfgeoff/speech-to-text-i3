@@ -33,7 +33,7 @@ fn main() -> anyhow::Result<()> {
     let config = AppConfig::load_or_create(&paths.config_file)?;
     let history = HistoryStore::load_or_create(&paths.history_file, config.history_limit)?;
 
-    let (tray, tray_handle) = spawn_tray(&history)?;
+    let (tray, tray_handle) = spawn_tray(&history, &config.hotkey)?;
 
     if cli.verbose {
         if let Ok(devices) = CpalInput::list_input_devices() {
@@ -45,7 +45,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     let audio = CpalInput::new(config.input_device_name.clone());
-    let transcriber = WhisperTranscriber::new_from_packaged_or_file("models/ggml-medium.en.bin");
+    let transcriber = WhisperTranscriber::new_from_packaged_or_file("models/ggml-medium.en-q5_0.bin");
 
     let mut runtime = if let Ok(transcriber) = transcriber {
         let paste = LinuxPasteEngine::new(config.paste_order.clone())?;
@@ -79,7 +79,9 @@ fn main() -> anyhow::Result<()> {
 
     let mut recording_since: Option<Instant> = None;
     let mut is_recording = false;
+    let mut next_stream_tick: Option<Instant> = None;
     let max_record = Duration::from_secs(runtime.config().max_recording_seconds);
+    let stream_step = Duration::from_millis(runtime.config().streaming_step_ms.max(200));
 
     loop {
         match tray_handle.poll(&tray) {
@@ -89,6 +91,7 @@ fn main() -> anyhow::Result<()> {
                     if runtime.on_press()? {
                         is_recording = true;
                         recording_since = Some(Instant::now());
+                        next_stream_tick = Some(Instant::now() + stream_step);
                         if let Ok(mut status) = tray.status.lock() {
                             *status = "recording".into();
                         }
@@ -97,6 +100,7 @@ fn main() -> anyhow::Result<()> {
                     }
                 } else {
                     recording_since = None;
+                    next_stream_tick = None;
                     is_recording = false;
                     if let Ok(mut status) = tray.status.lock() {
                         *status = "transcribing".into();
@@ -139,6 +143,7 @@ fn main() -> anyhow::Result<()> {
                     if runtime.on_press()? {
                         is_recording = true;
                         recording_since = Some(Instant::now());
+                        next_stream_tick = Some(Instant::now() + stream_step);
                         if let Ok(mut status) = tray.status.lock() {
                             *status = "recording".into();
                         }
@@ -148,6 +153,7 @@ fn main() -> anyhow::Result<()> {
                 }
                 HotkeyEvent::Released => {
                     recording_since = None;
+                    next_stream_tick = None;
                     is_recording = false;
                     if let Ok(mut status) = tray.status.lock() {
                         *status = "transcribing".into();
@@ -186,6 +192,7 @@ fn main() -> anyhow::Result<()> {
         if let Some(started) = recording_since {
             if started.elapsed() >= max_record {
                 recording_since = None;
+                next_stream_tick = None;
                 is_recording = false;
                 if let Ok(mut status) = tray.status.lock() {
                     *status = "transcribing".into();
@@ -215,6 +222,19 @@ fn main() -> anyhow::Result<()> {
                 runtime.history().save(&paths.history_file)?;
                 if let Ok(mut status) = tray.status.lock() {
                     *status = "ready".into();
+                }
+            }
+        }
+
+        if is_recording && runtime.config().streaming_enabled {
+            if let Some(tick_at) = next_stream_tick {
+                if Instant::now() >= tick_at {
+                    if let Ok(Some(partial)) = runtime.stream_partial(runtime.config().streaming_window_ms) {
+                        if cli.verbose {
+                            eprintln!("[stream] {partial}");
+                        }
+                    }
+                    next_stream_tick = Some(Instant::now() + stream_step);
                 }
             }
         }

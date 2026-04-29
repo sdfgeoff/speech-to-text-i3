@@ -2,6 +2,7 @@ use anyhow::Result;
 
 pub trait AudioInput {
     fn start(&mut self) -> Result<()>;
+    fn snapshot(&self) -> Result<Vec<f32>>;
     fn stop(&mut self) -> Result<Vec<f32>>;
 }
 
