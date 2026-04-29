@@ -47,6 +47,10 @@ where
         }
 
         let pcm = self.audio.stop()?;
+        if pcm.is_empty() {
+            self.state.mark_ready();
+            return Ok(ReleaseOutcome::NoSpeechDetected);
+        }
         let transcript = self.transcriber.transcribe(&pcm)?;
 
         if transcript.is_empty() {
@@ -178,6 +182,36 @@ mod tests {
             FakeTranscriber {
                 text: String::new(),
             },
+            FakePaste {
+                pasted: true,
+                copied: vec![],
+            },
+            build_history(),
+        );
+
+        assert!(orch.on_hotkey_pressed().expect("press"));
+        assert_eq!(
+            orch.on_hotkey_released().expect("release"),
+            ReleaseOutcome::NoSpeechDetected
+        );
+        assert_eq!(orch.history().entries().len(), 0);
+    }
+
+    #[test]
+    fn empty_pcm_is_treated_as_no_speech() {
+        struct PanicTranscriber;
+        impl Transcriber for PanicTranscriber {
+            fn transcribe(&mut self, _pcm_f32_16khz_mono: &[f32]) -> Result<String> {
+                panic!("transcriber must not be called for empty PCM");
+            }
+        }
+
+        let mut orch = Orchestrator::new(
+            FakeAudio {
+                started: false,
+                data: vec![],
+            },
+            PanicTranscriber,
             FakePaste {
                 pasted: true,
                 copied: vec![],

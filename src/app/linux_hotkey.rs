@@ -42,7 +42,13 @@ impl HotkeySource for X11HotkeySource {
             Event::KeyPress(e) if e.detail == self.keycode && e.state.contains(KeyButMask::MOD1) => {
                 Some(HotkeyEvent::Pressed)
             }
-            Event::KeyRelease(e) if e.detail == self.keycode => Some(HotkeyEvent::Released),
+            Event::KeyRelease(e) if e.detail == self.keycode => {
+                if keycode_is_currently_down(&self.conn, self.keycode).unwrap_or(false) {
+                    None
+                } else {
+                    Some(HotkeyEvent::Released)
+                }
+            }
             _ => None,
         }
     }
@@ -60,4 +66,11 @@ fn keycode_for_keysym(conn: &RustConnection, target: u32) -> Option<u8> {
         }
     }
     None
+}
+
+fn keycode_is_currently_down(conn: &RustConnection, keycode: u8) -> Option<bool> {
+    let map = conn.query_keymap().ok()?.reply().ok()?.keys;
+    let byte = (keycode / 8) as usize;
+    let bit = keycode % 8;
+    map.get(byte).map(|b| (b & (1 << bit)) != 0)
 }
