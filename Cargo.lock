@@ -2398,6 +2398,7 @@ dependencies = [
  "crossbeam-channel",
  "dirs",
  "enigo",
+ "hound",
  "libc",
  "memmap2",
  "notify-rust",

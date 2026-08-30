@@ -78,3 +78,45 @@ impl SampleStats {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::app::linux_audio::{downmix_to_mono, resample_linear};
+    use anyhow::{Context, bail};
+
+    #[test]
+    #[ignore = "loads the full Parakeet model; intended for local regression checks"]
+    fn transcribes_this_is_a_test_fixture() -> Result<()> {
+        let samples = read_wav_mono_f32("tests/fixtures/this-is-a-test.wav")?;
+        let mut transcriber = ParakeetTranscriber::new(Path::new("models/parakeet"), true)?;
+
+        let text = transcriber.transcribe(&samples)?;
+        let normalized = text.to_lowercase();
+
+        assert!(
+            normalized.contains("this") && normalized.contains("test"),
+            "unexpected transcript: {text:?}"
+        );
+        Ok(())
+    }
+
+    fn read_wav_mono_f32(path: &str) -> Result<Vec<f32>> {
+        let mut reader = hound::WavReader::open(path).with_context(|| format!("open {path}"))?;
+        let spec = reader.spec();
+        let channels = spec.channels.max(1) as usize;
+        let interleaved = match (spec.sample_format, spec.bits_per_sample) {
+            (hound::SampleFormat::Float, 32) => reader
+                .samples::<f32>()
+                .collect::<std::result::Result<Vec<_>, _>>()?,
+            (hound::SampleFormat::Int, 16) => reader
+                .samples::<i16>()
+                .map(|s| s.map(|v| v as f32 / i16::MAX as f32))
+                .collect::<std::result::Result<Vec<_>, _>>()?,
+            other => bail!("unsupported fixture WAV format: {other:?}"),
+        };
+
+        let mono = downmix_to_mono(&interleaved, channels as u16);
+        Ok(resample_linear(&mono, spec.sample_rate, 16_000))
+    }
+}

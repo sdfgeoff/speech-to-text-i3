@@ -177,7 +177,7 @@ impl SampleStats {
     }
 }
 
-fn downmix_to_mono(interleaved: &[f32], channels: u16) -> Vec<f32> {
+pub(crate) fn downmix_to_mono(interleaved: &[f32], channels: u16) -> Vec<f32> {
     let ch = channels.max(1) as usize;
     if ch == 1 {
         return interleaved.to_vec();
@@ -191,7 +191,7 @@ fn downmix_to_mono(interleaved: &[f32], channels: u16) -> Vec<f32> {
     out
 }
 
-fn resample_linear(input: &[f32], in_rate: u32, out_rate: u32) -> Vec<f32> {
+pub(crate) fn resample_linear(input: &[f32], in_rate: u32, out_rate: u32) -> Vec<f32> {
     if input.is_empty() || in_rate == 0 || out_rate == 0 {
         return vec![];
     }

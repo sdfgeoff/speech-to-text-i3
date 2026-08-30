@@ -23,4 +23,5 @@ parakeet-rs = "0.3.7"
 x11rb = { version = "0.13", features = ["xtest", "xkb"] }
 
 [dev-dependencies]
+hound = "3.5"
 tempfile = "3.20"
