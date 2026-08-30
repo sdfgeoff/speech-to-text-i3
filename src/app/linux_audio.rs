@@ -12,10 +12,11 @@ pub struct CpalInput {
     input_sample_rate: u32,
     input_channels: u16,
     preferred_device_name: Option<String>,
+    verbose: bool,
 }
 
 impl CpalInput {
-    pub fn new(preferred_device_name: Option<String>) -> Self {
+    pub fn new_with_verbose(preferred_device_name: Option<String>, verbose: bool) -> Self {
         Self {
             stream: None,
             samples: Arc::new(Mutex::new(Vec::new())),
@@ -23,6 +24,7 @@ impl CpalInput {
             input_sample_rate: TARGET_SAMPLE_RATE,
             input_channels: 1,
             preferred_device_name,
+            verbose,
         }
     }
 
@@ -66,6 +68,15 @@ impl AudioInput for CpalInput {
             .context("default input config")?;
         self.input_sample_rate = config.sample_rate().0;
         self.input_channels = config.channels();
+        if self.verbose {
+            let device_name = device.name().unwrap_or_else(|_| "<unknown>".to_string());
+            eprintln!(
+                "[audio] recording from '{device_name}' format={:?} sample_rate={} channels={}",
+                config.sample_format(),
+                self.input_sample_rate,
+                self.input_channels
+            );
+        }
 
         let samples = self.samples.clone();
         let stream = match config.sample_format() {
@@ -121,7 +132,48 @@ impl AudioInput for CpalInput {
 
         let mono = downmix_to_mono(&interleaved, self.input_channels);
         let pcm16k = resample_linear(&mono, self.input_sample_rate, TARGET_SAMPLE_RATE);
+        if self.verbose {
+            let stats = SampleStats::from(&pcm16k);
+            eprintln!(
+                "[audio] captured input_samples={} mono_samples={} pcm16k_samples={} duration={:.2}s peak={:.5} rms={:.5}",
+                interleaved.len(),
+                mono.len(),
+                pcm16k.len(),
+                pcm16k.len() as f32 / TARGET_SAMPLE_RATE as f32,
+                stats.peak,
+                stats.rms
+            );
+        }
         Ok(pcm16k)
+    }
+}
+
+struct SampleStats {
+    peak: f32,
+    rms: f32,
+}
+
+impl SampleStats {
+    fn from(samples: &[f32]) -> Self {
+        if samples.is_empty() {
+            return Self {
+                peak: 0.0,
+                rms: 0.0,
+            };
+        }
+
+        let mut peak = 0.0f32;
+        let mut sum_squares = 0.0f64;
+        for sample in samples {
+            let abs = sample.abs();
+            peak = peak.max(abs);
+            sum_squares += f64::from(*sample) * f64::from(*sample);
+        }
+
+        Self {
+            peak,
+            rms: (sum_squares / samples.len() as f64).sqrt() as f32,
+        }
     }
 }
 
