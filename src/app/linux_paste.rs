@@ -91,10 +91,22 @@ impl PasteEngine for LinuxPasteEngine {
 fn focused_wm_class() -> Option<String> {
     let (conn, _) = x11rb::connect(None).ok()?;
     let mut win = conn.get_input_focus().ok()?.reply().ok()?.focus;
-    let atom = conn.intern_atom(false, b"WM_CLASS").ok()?.reply().ok()?.atom;
+    let atom = conn
+        .intern_atom(false, b"WM_CLASS")
+        .ok()?
+        .reply()
+        .ok()?
+        .atom;
     for _ in 0..12 {
         let prop = conn
-            .get_property(false, win, atom, x11rb::protocol::xproto::AtomEnum::STRING, 0, u32::MAX)
+            .get_property(
+                false,
+                win,
+                atom,
+                x11rb::protocol::xproto::AtomEnum::STRING,
+                0,
+                u32::MAX,
+            )
             .ok()?
             .reply()
             .ok()?;

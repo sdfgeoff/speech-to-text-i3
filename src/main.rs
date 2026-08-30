@@ -1,19 +1,22 @@
 mod app;
 
-use app::config::AppConfig;
+use app::config::{AppConfig, TranscriptionBackend};
 use app::history::HistoryStore;
-use app::interfaces::{HotkeyEvent, HotkeySource};
+use app::interfaces::{HotkeyEvent, HotkeySource, Transcriber};
 use app::linux_audio::CpalInput;
 use app::linux_hotkey::X11HotkeySource;
 use app::linux_notify::notify;
 use app::linux_paste::LinuxPasteEngine;
 use app::linux_transcriber::WhisperTranscriber;
 use app::orchestrator::ReleaseOutcome;
+use app::packaged_model::{self, PayloadKind};
+use app::parakeet_transcriber::ParakeetTranscriber;
 use app::paths::bootstrap;
 use app::runtime::Runtime;
 use app::single_instance::acquire;
-use app::tray::{spawn_tray, TrayAction};
+use app::tray::{TrayAction, spawn_tray};
 use clap::Parser;
+use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -45,7 +48,7 @@ fn main() -> anyhow::Result<()> {
     }
 
     let audio = CpalInput::new(config.input_device_name.clone());
-    let transcriber = WhisperTranscriber::new_from_packaged_or_file("models/ggml-small.en.bin");
+    let transcriber = build_transcriber(&config, &paths.state_dir);
 
     let mut runtime = if let Ok(transcriber) = transcriber {
         let paste = LinuxPasteEngine::new(config.paste_order.clone())?;
@@ -66,7 +69,10 @@ fn main() -> anyhow::Result<()> {
             if let Ok(mut status) = tray.status.lock() {
                 *status = "error".into();
             }
-            notify("Speech-to-Text", "Hotkey unavailable; push-to-talk disabled")?;
+            notify(
+                "Speech-to-Text",
+                "Hotkey unavailable; push-to-talk disabled",
+            )?;
             loop {
                 thread::sleep(Duration::from_millis(1000));
             }
@@ -227,4 +233,30 @@ fn main() -> anyhow::Result<()> {
 
         thread::sleep(Duration::from_millis(10));
     }
+}
+
+fn build_transcriber(config: &AppConfig, state_dir: &Path) -> anyhow::Result<Box<dyn Transcriber>> {
+    match config.backend {
+        TranscriptionBackend::Whisper => Ok(Box::new(
+            WhisperTranscriber::new_from_packaged_or_file("models/ggml-small.en.bin")?,
+        )),
+        TranscriptionBackend::Parakeet => {
+            let model_dir = resolve_parakeet_model_dir(config, state_dir)?;
+            Ok(Box::new(ParakeetTranscriber::new(&model_dir)?))
+        }
+    }
+}
+
+fn resolve_parakeet_model_dir(config: &AppConfig, state_dir: &Path) -> anyhow::Result<PathBuf> {
+    if let Ok(payload) = packaged_model::load_from_current_executable() {
+        if payload.kind() == PayloadKind::DirectoryArchive {
+            return payload.extract_directory(state_dir);
+        }
+    }
+
+    if let Some(path) = &config.parakeet_model_dir {
+        return Ok(PathBuf::from(path));
+    }
+
+    Ok(PathBuf::from("models/parakeet"))
 }

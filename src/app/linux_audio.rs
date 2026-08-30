@@ -1,5 +1,5 @@
 use crate::app::interfaces::AudioInput;
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::sync::{Arc, Mutex};
 
@@ -61,7 +61,9 @@ impl AudioInput for CpalInput {
         self.samples.lock().map_err(|_| anyhow!("poison"))?.clear();
         let host = cpal::default_host();
         let device = self.select_input_device(&host)?;
-        let config = device.default_input_config().context("default input config")?;
+        let config = device
+            .default_input_config()
+            .context("default input config")?;
         self.input_sample_rate = config.sample_rate().0;
         self.input_channels = config.channels();
 
@@ -91,7 +93,10 @@ impl AudioInput for CpalInput {
                 &config.clone().into(),
                 move |data: &[u16], _| {
                     if let Ok(mut s) = samples.lock() {
-                        s.extend(data.iter().map(|v| (*v as f32 / u16::MAX as f32) * 2.0 - 1.0));
+                        s.extend(
+                            data.iter()
+                                .map(|v| (*v as f32 / u16::MAX as f32) * 2.0 - 1.0),
+                        );
                     }
                 },
                 move |err| eprintln!("audio stream error: {err}"),

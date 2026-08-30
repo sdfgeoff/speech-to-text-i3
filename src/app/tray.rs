@@ -88,8 +88,7 @@ impl TrayHandle {
 
     fn drain_pending_click_events(&self) {
         let rx = TrayIconEvent::receiver();
-        while rx.try_recv().is_ok() {
-        }
+        while rx.try_recv().is_ok() {}
     }
 
     pub fn set_recording(&self, recording: bool) {

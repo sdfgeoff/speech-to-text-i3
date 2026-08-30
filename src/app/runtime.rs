@@ -20,7 +20,13 @@ where
     T: Transcriber,
     P: PasteEngine,
 {
-    pub fn new(audio: A, transcriber: T, paste: P, history: HistoryStore, config: AppConfig) -> Self {
+    pub fn new(
+        audio: A,
+        transcriber: T,
+        paste: P,
+        history: HistoryStore,
+        config: AppConfig,
+    ) -> Self {
         Self {
             orchestrator: Orchestrator::new(audio, transcriber, paste, history),
             config,

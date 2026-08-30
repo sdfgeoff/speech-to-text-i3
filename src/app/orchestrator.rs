@@ -164,7 +164,10 @@ mod tests {
         );
 
         assert!(orch.on_hotkey_pressed().expect("press"));
-        assert_eq!(orch.on_hotkey_released().expect("release"), ReleaseOutcome::Pasted);
+        assert_eq!(
+            orch.on_hotkey_released().expect("release"),
+            ReleaseOutcome::Pasted
+        );
         assert_eq!(orch.history().entries().len(), 1);
     }
 

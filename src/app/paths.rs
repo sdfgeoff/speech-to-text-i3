@@ -4,6 +4,7 @@ use std::path::PathBuf;
 
 #[derive(Debug, Clone)]
 pub struct BootstrapPaths {
+    pub state_dir: PathBuf,
     pub config_file: PathBuf,
     pub history_file: PathBuf,
     pub lock_file: PathBuf,
@@ -21,6 +22,7 @@ pub fn bootstrap() -> Result<BootstrapPaths> {
     fs::create_dir_all(&state_dir).with_context(|| format!("create {}", state_dir.display()))?;
 
     Ok(BootstrapPaths {
+        state_dir: state_dir.clone(),
         config_file: config_dir.join("config.toml"),
         history_file: state_dir.join("history.json"),
         lock_file: state_dir.join("app.lock"),
