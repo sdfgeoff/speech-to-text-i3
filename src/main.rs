@@ -1,13 +1,12 @@
 mod app;
 
-use app::config::{AppConfig, TranscriptionBackend};
+use app::config::AppConfig;
 use app::history::HistoryStore;
 use app::interfaces::{HotkeyEvent, HotkeySource, Transcriber};
 use app::linux_audio::CpalInput;
 use app::linux_hotkey::X11HotkeySource;
 use app::linux_notify::notify;
 use app::linux_paste::LinuxPasteEngine;
-use app::linux_transcriber::WhisperTranscriber;
 use app::orchestrator::ReleaseOutcome;
 use app::packaged_model::{self, PayloadKind};
 use app::parakeet_transcriber::ParakeetTranscriber;
@@ -243,15 +242,8 @@ fn build_transcriber(config: &AppConfig, state_dir: &Path) -> anyhow::Result<Box
         }
     }
 
-    match config.backend {
-        TranscriptionBackend::Whisper => Ok(Box::new(
-            WhisperTranscriber::new_from_packaged_or_file("models/ggml-small.en.bin")?,
-        )),
-        TranscriptionBackend::Parakeet => {
-            let model_dir = resolve_parakeet_model_dir(config)?;
-            Ok(Box::new(ParakeetTranscriber::new(&model_dir)?))
-        }
-    }
+    let model_dir = resolve_parakeet_model_dir(config)?;
+    Ok(Box::new(ParakeetTranscriber::new(&model_dir)?))
 }
 
 fn resolve_parakeet_model_dir(config: &AppConfig) -> anyhow::Result<PathBuf> {

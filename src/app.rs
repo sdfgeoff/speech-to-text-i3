@@ -5,7 +5,6 @@ pub mod linux_audio;
 pub mod linux_hotkey;
 pub mod linux_notify;
 pub mod linux_paste;
-pub mod linux_transcriber;
 pub mod orchestrator;
 pub mod packaged_model;
 pub mod parakeet_transcriber;

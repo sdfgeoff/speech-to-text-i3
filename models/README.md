@@ -1,3 +1,6 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:575c96c3f160d7df4d7d9416383445ffe48f9bc4f0f71fe83d8f25f036d3e768
-size 111
+# Models
+
+This directory stores Parakeet ONNX model artifacts tracked via Git LFS.
+
+Current model: `parakeet/model_q4f16.onnx` with external weights in
+`parakeet/model_q4f16.onnx_data`.
