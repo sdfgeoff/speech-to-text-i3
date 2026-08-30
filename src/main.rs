@@ -236,24 +236,25 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn build_transcriber(config: &AppConfig, state_dir: &Path) -> anyhow::Result<Box<dyn Transcriber>> {
+    if let Ok(payload) = packaged_model::load_from_current_executable() {
+        if payload.kind() == PayloadKind::DirectoryArchive {
+            let model_dir = payload.extract_directory(state_dir)?;
+            return Ok(Box::new(ParakeetTranscriber::new(&model_dir)?));
+        }
+    }
+
     match config.backend {
         TranscriptionBackend::Whisper => Ok(Box::new(
             WhisperTranscriber::new_from_packaged_or_file("models/ggml-small.en.bin")?,
         )),
         TranscriptionBackend::Parakeet => {
-            let model_dir = resolve_parakeet_model_dir(config, state_dir)?;
+            let model_dir = resolve_parakeet_model_dir(config)?;
             Ok(Box::new(ParakeetTranscriber::new(&model_dir)?))
         }
     }
 }
 
-fn resolve_parakeet_model_dir(config: &AppConfig, state_dir: &Path) -> anyhow::Result<PathBuf> {
-    if let Ok(payload) = packaged_model::load_from_current_executable() {
-        if payload.kind() == PayloadKind::DirectoryArchive {
-            return payload.extract_directory(state_dir);
-        }
-    }
-
+fn resolve_parakeet_model_dir(config: &AppConfig) -> anyhow::Result<PathBuf> {
     if let Some(path) = &config.parakeet_model_dir {
         return Ok(PathBuf::from(path));
     }
