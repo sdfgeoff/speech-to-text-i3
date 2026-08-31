@@ -51,12 +51,13 @@ where
             self.state.mark_ready();
             return Ok(ReleaseOutcome::NoSpeechDetected);
         }
-        let transcript = self.transcriber.transcribe(&pcm)?;
+        let mut transcript = self.transcriber.transcribe(&pcm)?;
 
         if transcript.is_empty() {
             self.state.mark_ready();
             return Ok(ReleaseOutcome::NoSpeechDetected);
         }
+        ensure_trailing_space(&mut transcript);
 
         self.paste.copy_to_clipboards(&transcript)?;
         let pasted = self.paste.paste_into_focused_window()?;
@@ -92,6 +93,12 @@ fn now_unix_ms() -> u128 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis())
         .unwrap_or(0)
+}
+
+fn ensure_trailing_space(text: &mut String) {
+    if !text.ends_with(char::is_whitespace) {
+        text.push(' ');
+    }
 }
 
 #[cfg(test)]
@@ -169,6 +176,32 @@ mod tests {
             ReleaseOutcome::Pasted
         );
         assert_eq!(orch.history().entries().len(), 1);
+        assert_eq!(orch.history().entries()[0].text, "hello ");
+    }
+
+    #[test]
+    fn release_flow_does_not_duplicate_existing_separator() {
+        let mut orch = Orchestrator::new(
+            FakeAudio {
+                started: false,
+                data: vec![0.1],
+            },
+            FakeTranscriber {
+                text: "hello ".into(),
+            },
+            FakePaste {
+                pasted: true,
+                copied: vec![],
+            },
+            build_history(),
+        );
+
+        assert!(orch.on_hotkey_pressed().expect("press"));
+        assert_eq!(
+            orch.on_hotkey_released().expect("release"),
+            ReleaseOutcome::Pasted
+        );
+        assert_eq!(orch.history().entries()[0].text, "hello ");
     }
 
     #[test]

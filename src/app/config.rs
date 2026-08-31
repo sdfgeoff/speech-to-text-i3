@@ -12,15 +12,7 @@ pub struct AppConfig {
     pub max_recording_seconds: u64,
     pub paste_order: Vec<String>,
     pub input_device_name: Option<String>,
-    pub backend: TranscriptionBackend,
     pub parakeet_model_dir: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "kebab-case")]
-pub enum TranscriptionBackend {
-    Whisper,
-    Parakeet,
 }
 
 impl Default for AppConfig {
@@ -36,7 +28,6 @@ impl Default for AppConfig {
                 "Shift+Insert".to_string(),
             ],
             input_device_name: None,
-            backend: TranscriptionBackend::Whisper,
             parakeet_model_dir: None,
         }
     }

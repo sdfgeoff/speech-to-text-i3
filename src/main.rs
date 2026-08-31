@@ -1,13 +1,12 @@
 mod app;
 
-use app::config::{AppConfig, TranscriptionBackend};
+use app::config::AppConfig;
 use app::history::HistoryStore;
 use app::interfaces::{HotkeyEvent, HotkeySource, Transcriber};
 use app::linux_audio::CpalInput;
 use app::linux_hotkey::X11HotkeySource;
 use app::linux_notify::notify;
 use app::linux_paste::LinuxPasteEngine;
-use app::linux_transcriber::WhisperTranscriber;
 use app::orchestrator::ReleaseOutcome;
 use app::packaged_model::{self, PayloadKind};
 use app::parakeet_transcriber::ParakeetTranscriber;
@@ -47,8 +46,8 @@ fn main() -> anyhow::Result<()> {
         }
     }
 
-    let audio = CpalInput::new(config.input_device_name.clone());
-    let transcriber = build_transcriber(&config, &paths.state_dir);
+    let audio = CpalInput::new_with_verbose(config.input_device_name.clone(), cli.verbose);
+    let transcriber = build_transcriber(&config, &paths.state_dir, cli.verbose);
 
     let mut runtime = if let Ok(transcriber) = transcriber {
         let paste = LinuxPasteEngine::new(config.paste_order.clone())?;
@@ -235,23 +234,20 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
-fn build_transcriber(config: &AppConfig, state_dir: &Path) -> anyhow::Result<Box<dyn Transcriber>> {
+fn build_transcriber(
+    config: &AppConfig,
+    state_dir: &Path,
+    verbose: bool,
+) -> anyhow::Result<Box<dyn Transcriber>> {
     if let Ok(payload) = packaged_model::load_from_current_executable() {
         if payload.kind() == PayloadKind::DirectoryArchive {
             let model_dir = payload.extract_directory(state_dir)?;
-            return Ok(Box::new(ParakeetTranscriber::new(&model_dir)?));
+            return Ok(Box::new(ParakeetTranscriber::new(&model_dir, verbose)?));
         }
     }
 
-    match config.backend {
-        TranscriptionBackend::Whisper => Ok(Box::new(
-            WhisperTranscriber::new_from_packaged_or_file("models/ggml-small.en.bin")?,
-        )),
-        TranscriptionBackend::Parakeet => {
-            let model_dir = resolve_parakeet_model_dir(config)?;
-            Ok(Box::new(ParakeetTranscriber::new(&model_dir)?))
-        }
-    }
+    let model_dir = resolve_parakeet_model_dir(config)?;
+    Ok(Box::new(ParakeetTranscriber::new(&model_dir, verbose)?))
 }
 
 fn resolve_parakeet_model_dir(config: &AppConfig) -> anyhow::Result<PathBuf> {

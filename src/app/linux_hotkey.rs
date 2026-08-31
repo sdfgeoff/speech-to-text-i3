@@ -2,6 +2,7 @@ use crate::app::interfaces::{HotkeyEvent, HotkeySource};
 use anyhow::{Context, Result, anyhow};
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
+use x11rb::protocol::xkb::{BoolCtrl, ConnectionExt as XkbConnectionExt, PerClientFlag};
 use x11rb::protocol::xproto::{ConnectionExt, EventMask, GrabMode, KeyButMask, ModMask};
 use x11rb::rust_connection::RustConnection;
 
@@ -19,6 +20,8 @@ impl X11HotkeySource {
 
         let keycode =
             keycode_for_keysym(&conn, 0x20).ok_or_else(|| anyhow!("space keycode not found"))?;
+
+        let _ = enable_detectable_auto_repeat(&conn);
 
         conn.change_window_attributes(
             root,
@@ -75,6 +78,24 @@ fn keycode_for_keysym(conn: &RustConnection, target: u32) -> Option<u8> {
         }
     }
     None
+}
+
+fn enable_detectable_auto_repeat(conn: &RustConnection) -> Result<()> {
+    let reply = conn.xkb_use_extension(1, 0)?.reply()?;
+    if !reply.supported {
+        return Ok(());
+    }
+
+    conn.xkb_per_client_flags(
+        256,
+        PerClientFlag::DETECTABLE_AUTO_REPEAT,
+        PerClientFlag::DETECTABLE_AUTO_REPEAT,
+        BoolCtrl::default(),
+        BoolCtrl::default(),
+        BoolCtrl::default(),
+    )?
+    .reply()?;
+    Ok(())
 }
 
 fn keycode_is_currently_down(conn: &RustConnection, keycode: u8) -> Option<bool> {

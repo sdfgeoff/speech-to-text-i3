@@ -4,7 +4,7 @@
 Build a Linux desktop speech-to-text application as a **single Rust binary** that:
 - Runs from the system tray/taskbar.
 - Uses push-to-talk hotkey.
-- Transcribes locally with a bundled Whisper model.
+- Transcribes locally with a bundled Parakeet model.
 - Copies transcript to clipboard and attempts paste into focused window.
 - Keeps recent transcript history for re-copy via tray menu.
 
@@ -15,10 +15,8 @@ Build a Linux desktop speech-to-text application as a **single Rust binary** tha
 
 ## Model and Inference
 - Fully local inference, no network dependency.
-- Default model family: Whisper via Rust bindings to `whisper.cpp`.
-- Optional backend: Parakeet via `parakeet-rs`, loaded from a model directory.
-- Rust package direction: `whisper-rs` for v1.
-- Model selection: **`ggml-small.en`**.
+- Model family: Parakeet via `parakeet-rs`, loaded from a model directory.
+- Model selection: Parakeet TDT 0.6B v3 ONNX INT8.
 - Language: English-only.
 - Model shipping requirement: single-file runtime artifact with model appended to executable payload (no external runtime model file).
 - Directory-model shipping requirement: append a directory archive to the executable and extract it under XDG state on first run.
@@ -54,7 +52,7 @@ Build a Linux desktop speech-to-text application as a **single Rust binary** tha
   3. `Shift+Insert`
 - If paste fails: keep copied text and notify user that manual paste is needed.
 - If transcript is empty/low-signal: preserve existing clipboard and notify “No speech detected”.
-- Output text policy: raw Whisper output (no normalization/post-editing).
+- Output text policy: raw model output (no normalization/post-editing).
 - Paste mechanism must be abstracted behind strategy interface for future simulated typing support.
 
 ## Tray UI and Notifications
@@ -123,5 +121,5 @@ Build a Linux desktop speech-to-text application as a **single Rust binary** tha
 1. Initialize git + project scaffold.
 2. Define core traits/config/state/history with tests.
 3. Wire tray + hotkey + notification skeleton.
-4. Add audio capture + whisper transcription + clipboard/paste pipeline.
+4. Add audio capture + Parakeet transcription + clipboard/paste pipeline.
 5. Finalize icons/menu/history actions and manual validation notes.
