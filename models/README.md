@@ -1,6 +1,5 @@
 # Models
 
-This directory stores Parakeet ONNX model artifacts tracked via Git LFS.
+This directory stores Parakeet TDT ONNX model artifacts tracked via Git LFS.
 
-Current model: `parakeet/model_q4f16.onnx` with external weights in
-`parakeet/model_q4f16.onnx_data`.
+Current model: `parakeet-tdt-0.6b-v3-onnx` INT8 export.

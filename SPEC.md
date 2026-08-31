@@ -16,7 +16,7 @@ Build a Linux desktop speech-to-text application as a **single Rust binary** tha
 ## Model and Inference
 - Fully local inference, no network dependency.
 - Model family: Parakeet via `parakeet-rs`, loaded from a model directory.
-- Model selection: ONNX Community Parakeet CTC Q4F16.
+- Model selection: Parakeet TDT 0.6B v3 ONNX INT8.
 - Language: English-only.
 - Model shipping requirement: single-file runtime artifact with model appended to executable payload (no external runtime model file).
 - Directory-model shipping requirement: append a directory archive to the executable and extract it under XDG state on first run.

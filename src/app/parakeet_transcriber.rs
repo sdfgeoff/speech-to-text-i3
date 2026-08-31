@@ -1,10 +1,10 @@
 use crate::app::interfaces::Transcriber;
 use anyhow::{Result, anyhow};
-use parakeet_rs::{Parakeet, Transcriber as ParakeetRsTranscriber};
+use parakeet_rs::{ParakeetTDT, TimestampMode, Transcriber as ParakeetRsTranscriber};
 use std::path::Path;
 
 pub struct ParakeetTranscriber {
-    model: Parakeet,
+    model: ParakeetTDT,
     verbose: bool,
 }
 
@@ -14,10 +14,10 @@ impl ParakeetTranscriber {
             .to_str()
             .ok_or_else(|| anyhow!("parakeet model path is not valid utf-8"))?;
         if verbose {
-            eprintln!("[parakeet] loading model from {model_dir}");
+            eprintln!("[parakeet-tdt] loading model from {model_dir}");
         }
-        let model = Parakeet::from_pretrained(model_dir, None)
-            .map_err(|e| anyhow!("load parakeet model: {e}"))?;
+        let model = ParakeetTDT::from_pretrained(model_dir, None)
+            .map_err(|e| anyhow!("load parakeet TDT model: {e}"))?;
         Ok(Self { model, verbose })
     }
 }
@@ -27,7 +27,7 @@ impl Transcriber for ParakeetTranscriber {
         if self.verbose {
             let stats = SampleStats::from(pcm_f32_16khz_mono);
             eprintln!(
-                "[parakeet] input samples={} duration={:.2}s peak={:.5} rms={:.5}",
+                "[parakeet-tdt] input samples={} duration={:.2}s peak={:.5} rms={:.5}",
                 pcm_f32_16khz_mono.len(),
                 pcm_f32_16khz_mono.len() as f32 / 16_000.0,
                 stats.peak,
@@ -36,12 +36,17 @@ impl Transcriber for ParakeetTranscriber {
         }
         let result = self
             .model
-            .transcribe_samples(pcm_f32_16khz_mono.to_vec(), 16_000, 1, None)
-            .map_err(|e| anyhow!("parakeet transcribe: {e}"))?;
+            .transcribe_samples(
+                pcm_f32_16khz_mono.to_vec(),
+                16_000,
+                1,
+                Some(TimestampMode::Sentences),
+            )
+            .map_err(|e| anyhow!("parakeet TDT transcribe: {e}"))?;
         let text = result.text.trim().to_string();
         if self.verbose {
             eprintln!(
-                "[parakeet] output chars={} text={:?}",
+                "[parakeet-tdt] output chars={} text={:?}",
                 text.chars().count(),
                 text
             );

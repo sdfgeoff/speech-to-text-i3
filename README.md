@@ -8,7 +8,7 @@ Local Linux tray speech-to-text daemon for i3/X11.
 - Right-click tray icon opens `dmenu` chooser of recent transcripts and copies selected item.
 - Double-left-click tray icon quits app.
 - Push-to-talk via global X11 hotkey (`Alt+Space` default).
-- Local Parakeet transcription using a packaged model directory extracted from the executable on first run.
+- Local Parakeet TDT transcription using a packaged model directory extracted from the executable on first run.
 - Clipboard copy + paste attempt into focused window.
 - Persistent transcript history (last 10 by default).
 
@@ -36,7 +36,7 @@ Run packaged binary:
 ./target/release/speech_to_text_tray.single
 ```
 
-This expects `models/parakeet/` to contain the files required by `parakeet-rs`, including `model.onnx`, `model.onnx_data`, `config.json`, `preprocessor_config.json`, `tokenizer.json`, and `tokenizer_config.json`.
+This expects `models/parakeet/` to contain the TDT files required by `parakeet-rs`, including `encoder-model.int8.onnx`, `decoder_joint-model.int8.onnx`, and `vocab.txt`.
 
 ## Run
 ```bash
