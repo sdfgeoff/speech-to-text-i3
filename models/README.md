@@ -1,5 +1,7 @@
 # Models
 
-This directory stores Parakeet TDT ONNX model artifacts tracked via Git LFS.
+This directory stores Phonon-2 model artifacts tracked via Git LFS.
 
-Current model: `parakeet-tdt-0.6b-v3-onnx` INT8 export.
+Current model: `FermionResearch/Phonon-2` packaged as `models/phonon/phonon-2.bps.tar.zst`.
+
+The app packages the whole `models/phonon/` directory into the single-file binary and extracts it under XDG state on first run.

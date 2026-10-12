@@ -1,58 +1,84 @@
 use crate::app::interfaces::Transcriber;
 use anyhow::{Result, anyhow};
-use parakeet_rs::{ParakeetTDT, TimestampMode, Transcriber as ParakeetRsTranscriber};
-use std::path::Path;
+use phonon::engine::{self, DeviceArg, Engine, Precision};
+use phonon::text;
+use std::path::{Path, PathBuf};
+use std::sync::Once;
 
-pub struct ParakeetTranscriber {
-    model: ParakeetTDT,
+const CHUNK_SECS: f32 = 30.0;
+static INIT_THREADS: Once = Once::new();
+
+pub struct PhononTranscriber {
+    engine: Engine,
     verbose: bool,
 }
 
-impl ParakeetTranscriber {
-    pub fn new(model_dir: &Path, verbose: bool) -> Result<Self> {
-        let model_dir = model_dir
-            .to_str()
-            .ok_or_else(|| anyhow!("parakeet model path is not valid utf-8"))?;
+impl PhononTranscriber {
+    pub fn new(model_path: &Path, verbose: bool) -> Result<Self> {
+        INIT_THREADS.call_once(|| {
+            let _ = engine::init_threads(None);
+        });
+
+        let model_path = resolve_model_path(model_path)?;
         if verbose {
-            eprintln!("[parakeet-tdt] loading model from {model_dir}");
+            eprintln!("[phonon] loading model from {}", model_path.display());
         }
-        let model = ParakeetTDT::from_pretrained(model_dir, None)
-            .map_err(|e| anyhow!("load parakeet TDT model: {e}"))?;
-        Ok(Self { model, verbose })
+
+        let engine = Engine::load(Some(model_path), DeviceArg::Cpu, Some(Precision::F32))
+            .map_err(|e| anyhow!("load Phonon-2 model: {e}"))?;
+        Ok(Self { engine, verbose })
     }
 }
 
-impl Transcriber for ParakeetTranscriber {
+impl Transcriber for PhononTranscriber {
     fn transcribe(&mut self, pcm_f32_16khz_mono: &[f32]) -> Result<String> {
         if self.verbose {
             let stats = SampleStats::from(pcm_f32_16khz_mono);
             eprintln!(
-                "[parakeet-tdt] input samples={} duration={:.2}s peak={:.5} rms={:.5}",
+                "[phonon] input samples={} duration={:.2}s peak={:.5} rms={:.5}",
                 pcm_f32_16khz_mono.len(),
                 pcm_f32_16khz_mono.len() as f32 / 16_000.0,
                 stats.peak,
                 stats.rms
             );
         }
-        let result = self
-            .model
-            .transcribe_samples(
-                pcm_f32_16khz_mono.to_vec(),
-                16_000,
-                1,
-                Some(TimestampMode::Sentences),
-            )
-            .map_err(|e| anyhow!("parakeet TDT transcribe: {e}"))?;
-        let text = result.text.trim().to_string();
+
+        let words = self
+            .engine
+            .transcribe(pcm_f32_16khz_mono, CHUNK_SECS)
+            .map_err(|e| anyhow!("Phonon-2 transcribe: {e}"))?;
+        let transcript = text::join(&words).trim().to_string();
+
         if self.verbose {
             eprintln!(
-                "[parakeet-tdt] output chars={} text={:?}",
-                text.chars().count(),
-                text
+                "[phonon] output words={} chars={} text={:?}",
+                words.len(),
+                transcript.chars().count(),
+                transcript
             );
         }
-        Ok(text)
+
+        Ok(transcript)
     }
+}
+
+fn resolve_model_path(path: &Path) -> Result<PathBuf> {
+    if path.is_dir() {
+        let archive = path.join("phonon-2.bps.tar.zst");
+        if archive.exists() {
+            return Ok(archive);
+        }
+
+        if path.join("model.fermion").exists() && path.join("config.json").exists() {
+            return Ok(path.to_path_buf());
+        }
+    }
+
+    if path.exists() {
+        return Ok(path.to_path_buf());
+    }
+
+    Err(anyhow!("Phonon-2 model not found at {}", path.display()))
 }
 
 struct SampleStats {
@@ -91,10 +117,10 @@ mod tests {
     use anyhow::{Context, bail};
 
     #[test]
-    #[ignore = "loads the full Parakeet model; intended for local regression checks"]
+    #[ignore = "loads the full Phonon-2 model; intended for local regression checks"]
     fn transcribes_this_is_a_test_fixture() -> Result<()> {
         let samples = read_wav_mono_f32("tests/fixtures/this-is-a-test.wav")?;
-        let mut transcriber = ParakeetTranscriber::new(Path::new("models/parakeet"), true)?;
+        let mut transcriber = PhononTranscriber::new(Path::new("models/phonon"), true)?;
 
         let text = transcriber.transcribe(&samples)?;
         let normalized = text.to_lowercase();

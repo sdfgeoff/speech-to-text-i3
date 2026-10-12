@@ -8,7 +8,7 @@ Local Linux tray speech-to-text daemon for i3/X11.
 - Right-click tray icon opens `dmenu` chooser of recent transcripts and copies selected item.
 - Double-left-click tray icon quits app.
 - Push-to-talk via global X11 hotkey (`Alt+Space` default).
-- Local Parakeet TDT transcription using a packaged model directory extracted from the executable on first run.
+- Local Phonon-2 transcription using a packaged model directory extracted from the executable on first run.
 - Clipboard copy + paste attempt into focused window.
 - Persistent transcript history (last 10 by default).
 
@@ -24,7 +24,7 @@ cargo build --release
 ```
 
 ## Package Single File
-Create one distributable executable that contains both the app and Parakeet model directory:
+Create one distributable executable that contains both the app and Phonon-2 model directory:
 ```bash
 make package
 ```
@@ -36,7 +36,7 @@ Run packaged binary:
 ./target/release/speech_to_text_tray.single
 ```
 
-This expects `models/parakeet/` to contain the TDT files required by `parakeet-rs`, including `encoder-model.int8.onnx`, `decoder_joint-model.int8.onnx`, and `vocab.txt`.
+This expects `models/phonon/` to contain the Phonon-2 release archive, currently `phonon-2.bps.tar.zst`.
 
 ## Run
 ```bash
@@ -59,14 +59,14 @@ To force a specific input, set `input_device_name` in `~/.config/speech-to-text/
 Run with `-v` to print detected input device names.
 
 ## Model Artifact
-`models/parakeet/` is tracked via Git LFS and appended to the release binary by `scripts/package-single-file.sh`.
+`models/phonon/` is tracked via Git LFS and appended to the release binary by `scripts/package-single-file.sh`.
 
 The package script also accepts a model directory. Directory payloads are appended to the executable as a custom archive and extracted on first run to `~/.local/state/speech-to-text/models/`.
 
 ## Model Directory Override
-To use a local Parakeet model directory instead of a bundled payload:
+To use a local Phonon-2 model path instead of a bundled payload:
 ```toml
-parakeet_model_dir = "models/parakeet"
+phonon_model_path = "models/phonon"
 ```
 
-For a packaged binary, the bundled directory payload is preferred over `parakeet_model_dir`.
+For a packaged binary, the bundled directory payload is preferred over `phonon_model_path`.

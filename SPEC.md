@@ -4,7 +4,7 @@
 Build a Linux desktop speech-to-text application as a **single Rust binary** that:
 - Runs from the system tray/taskbar.
 - Uses push-to-talk hotkey.
-- Transcribes locally with a bundled Parakeet model.
+- Transcribes locally with a bundled Phonon-2 model.
 - Copies transcript to clipboard and attempts paste into focused window.
 - Keeps recent transcript history for re-copy via tray menu.
 
@@ -15,8 +15,8 @@ Build a Linux desktop speech-to-text application as a **single Rust binary** tha
 
 ## Model and Inference
 - Fully local inference, no network dependency.
-- Model family: Parakeet via `parakeet-rs`, loaded from a model directory.
-- Model selection: Parakeet TDT 0.6B v3 ONNX INT8.
+- Model family: Phonon-2 via `phonon-rs`, loaded from a release archive or extracted model directory.
+- Model selection: FermionResearch Phonon-2 release archive.
 - Language: English-only.
 - Model shipping requirement: single-file runtime artifact with model appended to executable payload (no external runtime model file).
 - Directory-model shipping requirement: append a directory archive to the executable and extract it under XDG state on first run.
@@ -121,5 +121,5 @@ Build a Linux desktop speech-to-text application as a **single Rust binary** tha
 1. Initialize git + project scaffold.
 2. Define core traits/config/state/history with tests.
 3. Wire tray + hotkey + notification skeleton.
-4. Add audio capture + Parakeet transcription + clipboard/paste pipeline.
+4. Add audio capture + Phonon-2 transcription + clipboard/paste pipeline.
 5. Finalize icons/menu/history actions and manual validation notes.

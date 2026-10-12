@@ -9,8 +9,8 @@ use app::linux_notify::notify;
 use app::linux_paste::LinuxPasteEngine;
 use app::orchestrator::ReleaseOutcome;
 use app::packaged_model::{self, PayloadKind};
-use app::parakeet_transcriber::ParakeetTranscriber;
 use app::paths::bootstrap;
+use app::phonon_transcriber::PhononTranscriber;
 use app::runtime::Runtime;
 use app::single_instance::acquire;
 use app::tray::{TrayAction, spawn_tray};
@@ -242,18 +242,18 @@ fn build_transcriber(
     if let Ok(payload) = packaged_model::load_from_current_executable() {
         if payload.kind() == PayloadKind::DirectoryArchive {
             let model_dir = payload.extract_directory(state_dir)?;
-            return Ok(Box::new(ParakeetTranscriber::new(&model_dir, verbose)?));
+            return Ok(Box::new(PhononTranscriber::new(&model_dir, verbose)?));
         }
     }
 
-    let model_dir = resolve_parakeet_model_dir(config)?;
-    Ok(Box::new(ParakeetTranscriber::new(&model_dir, verbose)?))
+    let model_dir = resolve_phonon_model_path(config)?;
+    Ok(Box::new(PhononTranscriber::new(&model_dir, verbose)?))
 }
 
-fn resolve_parakeet_model_dir(config: &AppConfig) -> anyhow::Result<PathBuf> {
-    if let Some(path) = &config.parakeet_model_dir {
+fn resolve_phonon_model_path(config: &AppConfig) -> anyhow::Result<PathBuf> {
+    if let Some(path) = &config.phonon_model_path {
         return Ok(PathBuf::from(path));
     }
 
-    Ok(PathBuf::from("models/parakeet"))
+    Ok(PathBuf::from("models/phonon"))
 }

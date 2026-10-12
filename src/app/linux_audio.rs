@@ -32,7 +32,7 @@ impl CpalInput {
         let host = cpal::default_host();
         let mut out = vec![];
         for device in host.input_devices().context("enumerate input devices")? {
-            out.push(device.name().unwrap_or_else(|_| "<unknown>".to_string()));
+            out.push(device.to_string());
         }
         Ok(out)
     }
@@ -41,7 +41,7 @@ impl CpalInput {
         if let Some(wanted) = &self.preferred_device_name {
             let wanted_l = wanted.to_lowercase();
             for device in host.input_devices().context("enumerate input devices")? {
-                let name = device.name().unwrap_or_default();
+                let name = device.to_string();
                 if name.to_lowercase().contains(&wanted_l) {
                     return Ok(device);
                 }
@@ -66,10 +66,10 @@ impl AudioInput for CpalInput {
         let config = device
             .default_input_config()
             .context("default input config")?;
-        self.input_sample_rate = config.sample_rate().0;
+        self.input_sample_rate = config.sample_rate();
         self.input_channels = config.channels();
         if self.verbose {
-            let device_name = device.name().unwrap_or_else(|_| "<unknown>".to_string());
+            let device_name = device.to_string();
             eprintln!(
                 "[audio] recording from '{device_name}' format={:?} sample_rate={} channels={}",
                 config.sample_format(),
@@ -81,7 +81,7 @@ impl AudioInput for CpalInput {
         let samples = self.samples.clone();
         let stream = match config.sample_format() {
             cpal::SampleFormat::F32 => device.build_input_stream(
-                &config.clone().into(),
+                config.clone().into(),
                 move |data: &[f32], _| {
                     if let Ok(mut s) = samples.lock() {
                         s.extend_from_slice(data);
@@ -91,7 +91,7 @@ impl AudioInput for CpalInput {
                 None,
             )?,
             cpal::SampleFormat::I16 => device.build_input_stream(
-                &config.clone().into(),
+                config.clone().into(),
                 move |data: &[i16], _| {
                     if let Ok(mut s) = samples.lock() {
                         s.extend(data.iter().map(|v| *v as f32 / i16::MAX as f32));
@@ -101,7 +101,7 @@ impl AudioInput for CpalInput {
                 None,
             )?,
             cpal::SampleFormat::U16 => device.build_input_stream(
-                &config.clone().into(),
+                config.clone().into(),
                 move |data: &[u16], _| {
                     if let Ok(mut s) = samples.lock() {
                         s.extend(

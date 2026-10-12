@@ -12,7 +12,7 @@ pub struct AppConfig {
     pub max_recording_seconds: u64,
     pub paste_order: Vec<String>,
     pub input_device_name: Option<String>,
-    pub parakeet_model_dir: Option<String>,
+    pub phonon_model_path: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -28,7 +28,7 @@ impl Default for AppConfig {
                 "Shift+Insert".to_string(),
             ],
             input_device_name: None,
-            parakeet_model_dir: None,
+            phonon_model_path: None,
         }
     }
 }
