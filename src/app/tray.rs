@@ -174,37 +174,29 @@ pub fn spawn_tray(history: &HistoryStore, hotkey: &str) -> Result<(SharedTraySta
 }
 
 fn build_mic_icon(color: [u8; 4]) -> Icon {
-    const SIZE: usize = 24;
-    const SAMPLES: usize = 4;
-    let mut data = vec![0u8; SIZE * SIZE * 4];
+    const SIZE: u32 = 24;
+    static TREE: std::sync::OnceLock<resvg::usvg::Tree> = std::sync::OnceLock::new();
+    let tree = TREE.get_or_init(|| {
+        resvg::usvg::Tree::from_str(
+            include_str!("../../assets/microphone.svg"),
+            &resvg::usvg::Options::default(),
+        )
+        .expect("valid embedded microphone SVG")
+    });
+    let mut pixmap = resvg::tiny_skia::Pixmap::new(SIZE, SIZE).expect("valid icon size");
+    resvg::render(
+        tree,
+        resvg::tiny_skia::Transform::identity(),
+        &mut pixmap.as_mut(),
+    );
 
-    // Supersample the rounded silhouette so it stays legible at tray sizes.
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let mut coverage = 0;
-            for sy in 0..SAMPLES {
-                for sx in 0..SAMPLES {
-                    let px = x as f32 + (sx as f32 + 0.5) / SAMPLES as f32;
-                    let py = y as f32 + (sy as f32 + 0.5) / SAMPLES as f32;
-                    let head_y = py.clamp(6.0, 11.0);
-                    let head = (px - 12.0).hypot(py - head_y) <= 3.5;
-                    let arc_radius = (px - 12.0).hypot(py - 11.0);
-                    let arc = py >= 11.0 && (5.5..=7.5).contains(&arc_radius);
-                    let sides = (5.5..=7.5).contains(&px) || (16.5..=18.5).contains(&px);
-                    let sides = sides && (9.0..=11.0).contains(&py);
-                    let stem = (11.0..=13.0).contains(&px) && (17.0..=20.0).contains(&py);
-                    let base = (px - px.clamp(8.5, 15.5)).hypot(py - 21.0) <= 1.0;
-                    if head || arc || sides || stem || base {
-                        coverage += 1;
-                    }
-                }
-            }
-            let idx = (y * SIZE + x) * 4;
-            data[idx..idx + 3].copy_from_slice(&color[..3]);
-            data[idx + 3] = (u32::from(color[3]) * coverage / (SAMPLES * SAMPLES) as u32) as u8;
-        }
+    // Use SVG coverage with straight RGBA colours expected by the tray API.
+    let mut rgba = pixmap.take();
+    for pixel in rgba.chunks_exact_mut(4) {
+        pixel[..3].copy_from_slice(&color[..3]);
+        pixel[3] = (u16::from(pixel[3]) * u16::from(color[3]) / 255) as u8;
     }
-    Icon::from_rgba(data, SIZE as u32, SIZE as u32).expect("valid icon")
+    Icon::from_rgba(rgba, SIZE, SIZE).expect("valid icon")
 }
 
 fn pick_and_copy_history(state: &SharedTrayState) {

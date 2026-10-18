@@ -21,6 +21,7 @@ libc = "0.2"
 memmap2 = "0.9"
 x11rb = { version = "0.13", features = ["xtest", "xkb"] }
 phonon-rs = { version = "0.1.3", default-features = false }
+resvg = { version = "0.48.1", default-features = false }
 
 [dev-dependencies]
 hound = "3.5"
