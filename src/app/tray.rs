@@ -174,35 +174,37 @@ pub fn spawn_tray(history: &HistoryStore, hotkey: &str) -> Result<(SharedTraySta
 }
 
 fn build_mic_icon(color: [u8; 4]) -> Icon {
-    let mut data = vec![0u8; 16 * 16 * 4];
-    let fg = color;
+    const SIZE: usize = 24;
+    const SAMPLES: usize = 4;
+    let mut data = vec![0u8; SIZE * SIZE * 4];
 
-    // Mic head
-    for y in 2..9 {
-        for x in 5..11 {
-            if (x == 5 || x == 10) && (y == 2 || y == 8) {
-                continue;
+    // Supersample the rounded silhouette so it stays legible at tray sizes.
+    for y in 0..SIZE {
+        for x in 0..SIZE {
+            let mut coverage = 0;
+            for sy in 0..SAMPLES {
+                for sx in 0..SAMPLES {
+                    let px = x as f32 + (sx as f32 + 0.5) / SAMPLES as f32;
+                    let py = y as f32 + (sy as f32 + 0.5) / SAMPLES as f32;
+                    let head_y = py.clamp(6.0, 11.0);
+                    let head = (px - 12.0).hypot(py - head_y) <= 3.5;
+                    let arc_radius = (px - 12.0).hypot(py - 11.0);
+                    let arc = py >= 11.0 && (5.5..=7.5).contains(&arc_radius);
+                    let sides = (5.5..=7.5).contains(&px) || (16.5..=18.5).contains(&px);
+                    let sides = sides && (9.0..=11.0).contains(&py);
+                    let stem = (11.0..=13.0).contains(&px) && (17.0..=20.0).contains(&py);
+                    let base = (px - px.clamp(8.5, 15.5)).hypot(py - 21.0) <= 1.0;
+                    if head || arc || sides || stem || base {
+                        coverage += 1;
+                    }
+                }
             }
-            set_px(&mut data, x, y, fg);
+            let idx = (y * SIZE + x) * 4;
+            data[idx..idx + 3].copy_from_slice(&color[..3]);
+            data[idx + 3] = (u32::from(color[3]) * coverage / (SAMPLES * SAMPLES) as u32) as u8;
         }
     }
-    // Stem
-    for y in 9..12 {
-        set_px(&mut data, 7, y, fg);
-        set_px(&mut data, 8, y, fg);
-    }
-    // Base
-    for x in 5..11 {
-        set_px(&mut data, x, 13, fg);
-    }
-    Icon::from_rgba(data, 16, 16).expect("valid icon")
-}
-
-fn set_px(buf: &mut [u8], x: usize, y: usize, rgba: [u8; 4]) {
-    let idx = (y * 16 + x) * 4;
-    if idx + 3 < buf.len() {
-        buf[idx..idx + 4].copy_from_slice(&rgba);
-    }
+    Icon::from_rgba(data, SIZE as u32, SIZE as u32).expect("valid icon")
 }
 
 fn pick_and_copy_history(state: &SharedTrayState) {
